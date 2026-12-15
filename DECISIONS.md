@@ -51,3 +51,4 @@ Every decision made while building this project, with the reason. Newest entries
 | D-045 | Clone without `--recurse-submodules` for this step; impeccable submodule can be initialized when frontend skill work needs it. | Submodule fetch hung; not required to acknowledge the remote or update logs. | 8 |
 | D-046 | Add Cursor always-apply rule `.cursor/rules/log-prompt-decide-push.mdc` mirroring the Prompt 2 workflow (`PROMPT_LOG.md` + `DECISIONS.md` + commit/push). | Cursor does not run the Claude Code Stop hooks; the rule keeps the same discipline. | 8 |
 | D-047 | Do not rebuild `read_file` / `write_file` / `web_search`; reuse Prompt 5 implementation. Do not touch the harness this turn. | Same scope as Prompt 5; tools already exist with descriptions and Haiku-backed search (D-015–D-024). | 9 |
+| D-048 | Do not rebuild orchestrator prompt or coder/AST harness; reuse Prompt 7 (D-032–D-043). | Same request as Prompt 7; suite still green (56 passed, 1 skipped). | 10 |

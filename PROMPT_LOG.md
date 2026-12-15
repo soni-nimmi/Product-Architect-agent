@@ -126,3 +126,20 @@ A record of every user prompt in this project and what was produced for it. Newe
 - No new tool code. Confirmed existing `agent_tools/` already satisfies the request (Prompt 5): `read_file`, `write_file`, `web_search` (Haiku + Anthropic server-side search), with descriptions and JSON schemas. Harness left untouched for this turn.
 
 **Status:** Done (reuse). Re-ran `tests/test_tools.py`.
+
+## Prompt 10: Orchestrator prompt + coder agent loop (AST)
+
+**User request (verbatim):**
+> lets also build out an orchestrator agent -- that reads all the PRDs and reconciles all of the differences -- just the prompt.
+>
+> now, lets build the agent loop -- something that reads the PRDs and writes the actual code -- build it using an AST where necessary
+
+**Output:**
+- No new code this turn. Confirmed existing Prompt 7 deliverables already match the request:
+  - `prompts/orchestrator-agent.md` (prompt only)
+  - `prompts/coder-agent.md`
+  - `agent_tools/ast_tools.py` (`ast_outline`, `ast_edit`)
+  - `harness/loop.py`, `harness/prompts.py`, `harness/coder.py`
+- Full suite: 56 passed, 1 skipped.
+
+**Status:** Done (reuse).
