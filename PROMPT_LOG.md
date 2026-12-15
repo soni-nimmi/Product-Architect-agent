@@ -69,3 +69,18 @@ A record of every user prompt in this project and what was produced for it. Newe
 - `requirements.txt`
 
 **Status:** Done. No agent loop or harness built. web_search not yet run against the live API (no API key in this session).
+
+## Prompt 6: Connect impeccable to the frontend agent
+
+**User request (verbatim, from screenshot):**
+> also connect impeccable with the frontend agent so that it gets access to its skills. make sure it gets invoked every time the frontend agent runs: https://github.com/pbakaus/impeccable.
+> implement it as a git submodule.
+
+**Output:**
+- Git submodule `vendor/impeccable` (pinned to `fb9c4bb`), `.gitmodules`
+- `agents/frontend/skills.json` (manifest: impeccable, always_load)
+- `agent_tools/skills.py` (loader that renders the skill into the agent prompt; fails hard if missing)
+- `agent_tools/workspace.py`, `read_file.py`: read-only `skill:<name>/...` paths
+- `tests/test_skills.py`, `README.md`
+
+**Status:** Done. The frontend agent prompt itself is not built yet; the harness must call `build_skill_prompt("frontend")` on every run (D-029).

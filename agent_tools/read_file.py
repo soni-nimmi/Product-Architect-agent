@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from .base import Tool, ToolError, require_str
-from .workspace import resolve_in_workspace
+from .workspace import resolve_for_read
 
 DEFAULT_LIMIT = 2000
 MAX_FILE_BYTES = 10 * 1024 * 1024
@@ -20,6 +20,9 @@ DESCRIPTION = (
     "Behavior:\n"
     "- `path` is relative to the workspace root. Absolute paths and paths that escape "
     "the workspace are rejected.\n"
+    "- Paths starting with 'skill:<name>/' read from a loaded skill's own folder "
+    "(read-only), e.g. 'skill:impeccable/reference/craft-floor.md'. Use these to open "
+    "the reference files a skill points to.\n"
     "- Returns up to `limit` lines (default 2000) starting at line `offset` (1-based, "
     "default 1). If the file is longer, the output ends with a note giving the offset "
     "to continue from. Call again with that offset; do not assume you have seen the "
@@ -67,7 +70,7 @@ def _read_file(tool_input: dict[str, Any]) -> str:
     offset = _positive_int(tool_input, "offset", 1)
     limit = _positive_int(tool_input, "limit", DEFAULT_LIMIT)
 
-    path = resolve_in_workspace(raw_path)
+    path = resolve_for_read(raw_path)
     if not path.exists():
         raise ToolError(f"File not found: '{raw_path}'.")
     if path.is_dir():

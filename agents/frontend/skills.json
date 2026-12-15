@@ -1,0 +1,11 @@
+{
+  "agent": "frontend",
+  "required_skills": [
+    {
+      "name": "impeccable",
+      "path": "vendor/impeccable/plugin/skills/impeccable",
+      "source": "https://github.com/pbakaus/impeccable",
+      "always_load": true
+    }
+  ]
+}

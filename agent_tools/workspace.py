@@ -8,6 +8,10 @@ from pathlib import Path
 from .base import ToolError
 
 WORKSPACE_ENV = "AGENT_WORKSPACE"
+SKILL_PREFIX = "skill:"
+
+# name -> absolute skill folder. Filled by agent_tools.skills when a skill is loaded.
+_SKILL_ROOTS: dict[str, Path] = {}
 
 
 def workspace_root() -> Path:
@@ -15,19 +19,43 @@ def workspace_root() -> Path:
     return Path(os.environ.get(WORKSPACE_ENV) or Path.cwd()).resolve()
 
 
-def resolve_in_workspace(path: str) -> Path:
-    """Resolve a model-supplied path, rejecting anything outside the workspace.
+def register_skill_root(name: str, path: Path) -> None:
+    """Make a skill folder readable (never writable) as 'skill:<name>/...'."""
+    _SKILL_ROOTS[name] = Path(path).resolve()
 
-    Symlinks are resolved before the check, so a link cannot be used to escape.
-    """
-    root = workspace_root()
+
+def _inside(root: Path, candidate: Path, original: str) -> Path:
+    # Symlinks are resolved before the check, so a link cannot be used to escape.
+    resolved = (root / candidate).resolve()
+    if resolved != root and not resolved.is_relative_to(root):
+        raise ToolError(f"Path '{original}' is outside its allowed folder and was rejected.")
+    return resolved
+
+
+def resolve_in_workspace(path: str) -> Path:
+    """Resolve a model-supplied path for reading AND writing: workspace only."""
+    if path.startswith(SKILL_PREFIX):
+        raise ToolError(f"'{path}' is a read-only skill path; write inside the workspace instead.")
     candidate = Path(path)
     if candidate.is_absolute():
         raise ToolError(
             f"Absolute paths are not allowed ('{path}'). "
             "Use a path relative to the workspace root."
         )
-    resolved = (root / candidate).resolve()
-    if resolved != root and not resolved.is_relative_to(root):
-        raise ToolError(f"Path '{path}' is outside the workspace and was rejected.")
-    return resolved
+    return _inside(workspace_root(), candidate, path)
+
+
+def resolve_for_read(path: str) -> Path:
+    """Like resolve_in_workspace, but also accepts 'skill:<name>/<file>' (read-only)."""
+    if not path.startswith(SKILL_PREFIX):
+        return resolve_in_workspace(path)
+    name, _, rest = path[len(SKILL_PREFIX):].partition("/")
+    root = _SKILL_ROOTS.get(name)
+    if root is None:
+        known = ", ".join(sorted(_SKILL_ROOTS)) or "none loaded"
+        raise ToolError(f"Unknown skill '{name}' (available: {known}).")
+    if not rest:
+        raise ToolError(f"Give a file inside the skill, e.g. 'skill:{name}/SKILL.md'.")
+    if Path(rest).is_absolute():
+        raise ToolError(f"Absolute paths are not allowed ('{path}').")
+    return _inside(root, Path(rest), path)
