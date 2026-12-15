@@ -13,5 +13,9 @@ demos/live_greet/greet.py
 demos/live_greet/test_greet.py
 demos/live_greet/graphify-out/
 demos/live_greet/__pycache__/
+demos/live_greet_glm/greet.py
+demos/live_greet_glm/test_greet.py
+demos/live_greet_glm/graphify-out/
+demos/live_greet_glm/__pycache__/
 
 

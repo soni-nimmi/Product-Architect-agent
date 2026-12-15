@@ -68,3 +68,4 @@ Every decision made while building this project, with the reason. Newest entries
 | D-062 | Allow the coder to use OpenRouter via Anthropic SDK (`OPENROUTER_API_KEY` + `base_url`), falling back when `ANTHROPIC_API_KEY` is unset. | Live run had OpenRouter credits in the workshop `.env`, not Anthropic. | 16 |
 | D-063 | Live demo task is `demos/live_greet/` (tiny greet PRD). Generated `greet.py` / `test_greet.py` stay gitignored; PRD is committed. | Keeps the repo free of throwaway demo code while preserving the runnable prompt. | 16 |
 | D-064 | Live run used `anthropic/claude-haiku-5.5` with `--max-tokens 2500` because Sonnet hit a 402 credit/token cap on OpenRouter. | Cheaper model + lower max_tokens fits the available balance. | 16 |
+| D-065 | Default OpenRouter coder model is `deepseek/deepseek-v4-pro`; also support `z-ai/glm-5.3` for live runs. | User asked to run with OpenRouter creds using those two models. | 17 |

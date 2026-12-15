@@ -20,7 +20,9 @@ from .prompts import system_prompt_for
 
 CODER_MODEL_ENV = "CODER_MODEL"
 DEFAULT_CODER_MODEL = "claude-sonnet-5-5"
-DEFAULT_OPENROUTER_MODEL = "anthropic/claude-sonnet-5.5"
+# Prefer the project's usual OpenRouter stack when ANTHROPIC_API_KEY is unset.
+DEFAULT_OPENROUTER_MODEL = "deepseek/deepseek-v4-pro"
+OPENROUTER_GLM_MODEL = "z-ai/glm-5.3"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api"
 
 

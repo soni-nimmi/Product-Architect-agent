@@ -226,3 +226,15 @@ A record of every user prompt in this project and what was produced for it. Newe
 - Agent wrote `greet.py` + `test_greet.py`; local pytest: **5 passed**
 
 **Status:** Done.
+
+## Prompt 17: OpenRouter DeepSeek V4 Pro + GLM 5.3 live runs
+
+**User request (verbatim):**
+> we have openrouter creds. run it using that. use deepseek v4 pro. use glm 5.3
+
+**Output:**
+- Default OpenRouter coder model set to `deepseek/deepseek-v4-pro` (also documented `z-ai/glm-5.3`)
+- Live DeepSeek V4 Pro on `demos/live_greet`: 7 turns, end_turn; pytest **4 passed**
+- Live GLM 5.3 on `demos/live_greet_glm`: 6 turns, end_turn; pytest **4 passed**
+
+**Status:** Done.
