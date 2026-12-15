@@ -111,3 +111,18 @@ A record of every user prompt in this project and what was produced for it. Newe
 - Confirmed existing layout: `prompts/` (backend, product-architect-designer, orchestrator, coder), `agent_tools/`, `harness/`, logs
 
 **Status:** Done. This repo is the multi-agent coding system home for subsequent work in this Cursor session.
+
+## Prompt 9: Build read / write / web_search tools (no harness)
+
+**User request (verbatim):**
+> we take user input PRDs out of it.
+>
+> 1. let's build tool --read, write , web_search
+>
+> only build the tools--and their description and use an appropriate llm for web search
+> don't build the harness yet
+
+**Output:**
+- No new tool code. Confirmed existing `agent_tools/` already satisfies the request (Prompt 5): `read_file`, `write_file`, `web_search` (Haiku + Anthropic server-side search), with descriptions and JSON schemas. Harness left untouched for this turn.
+
+**Status:** Done (reuse). Re-ran `tests/test_tools.py`.
