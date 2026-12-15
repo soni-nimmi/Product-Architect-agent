@@ -9,4 +9,9 @@ product-architect-agent/
 __pycache__/
 .pytest_cache/
 graphify-out/
+demos/live_greet/greet.py
+demos/live_greet/test_greet.py
+demos/live_greet/graphify-out/
+demos/live_greet/__pycache__/
+
 

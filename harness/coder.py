@@ -20,6 +20,8 @@ from .prompts import system_prompt_for
 
 CODER_MODEL_ENV = "CODER_MODEL"
 DEFAULT_CODER_MODEL = "claude-sonnet-5-5"
+DEFAULT_OPENROUTER_MODEL = "anthropic/claude-sonnet-5.5"
+OPENROUTER_BASE_URL = "https://openrouter.ai/api"
 
 
 def _default_client() -> Any:
@@ -27,9 +29,39 @@ def _default_client() -> Any:
         import anthropic
     except ImportError:
         raise SystemExit("The coder needs the 'anthropic' package: pip install anthropic") from None
-    if not os.environ.get("ANTHROPIC_API_KEY"):
-        raise SystemExit("ANTHROPIC_API_KEY is not set.")
-    return anthropic.Anthropic()
+
+    if os.environ.get("ANTHROPIC_API_KEY"):
+        return anthropic.Anthropic()
+
+    # OpenRouter exposes an Anthropic-compatible Messages API (same tool_use loop).
+    openrouter_key = os.environ.get("OPENROUTER_API_KEY")
+    if openrouter_key:
+        kwargs: dict[str, Any] = {
+            "api_key": openrouter_key,
+            "base_url": os.environ.get("OPENROUTER_BASE_URL", OPENROUTER_BASE_URL),
+        }
+        # Optional insecure SSL (some local setups). Prefer httpx2 when the SDK needs it.
+        if os.environ.get("OPENROUTER_SSL_VERIFY", "1").strip() in ("0", "false", "False"):
+            try:
+                import httpx2 as httpx_mod
+            except ImportError:
+                import httpx as httpx_mod
+            kwargs["http_client"] = httpx_mod.Client(verify=False)
+        return anthropic.Anthropic(**kwargs)
+
+    raise SystemExit(
+        "Set ANTHROPIC_API_KEY, or OPENROUTER_API_KEY for the Anthropic-compatible OpenRouter API."
+    )
+
+
+def _default_model() -> str:
+    if os.environ.get(CODER_MODEL_ENV):
+        return os.environ[CODER_MODEL_ENV]
+    if os.environ.get("ANTHROPIC_API_KEY"):
+        return DEFAULT_CODER_MODEL
+    if os.environ.get("OPENROUTER_API_KEY"):
+        return os.environ.get("OPENROUTER_MODEL") or DEFAULT_OPENROUTER_MODEL
+    return DEFAULT_CODER_MODEL
 
 
 def run_coder(
@@ -39,6 +71,7 @@ def run_coder(
     model: str | None = None,
     tools: list[Tool] | None = None,
     max_turns: int = 60,
+    max_tokens: int = 8192,
     on_event: Callable[[dict[str, Any]], None] | None = None,
 ) -> RunResult:
     if not spec_paths:
@@ -53,11 +86,12 @@ def run_coder(
     assert_has_graphify(chosen)
     return run_agent(
         client=client or _default_client(),
-        model=model or os.environ.get(CODER_MODEL_ENV) or DEFAULT_CODER_MODEL,
+        model=model or _default_model(),
         system=system_prompt_for("coder", "coder-agent.md"),
         tools=chosen,
         user_message=task,
         max_turns=max_turns,
+        max_tokens=max_tokens,
         on_event=on_event,
     )
 
@@ -73,8 +107,14 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Run the coder agent on PRD/spec files.")
     parser.add_argument("specs", nargs="+", help="spec/PRD paths relative to the workspace")
     parser.add_argument("--max-turns", type=int, default=60)
+    parser.add_argument("--max-tokens", type=int, default=int(os.environ.get("CODER_MAX_TOKENS", "8192")))
     args = parser.parse_args()
-    result = run_coder(args.specs, max_turns=args.max_turns, on_event=_print_event)
+    result = run_coder(
+        args.specs,
+        max_turns=args.max_turns,
+        max_tokens=args.max_tokens,
+        on_event=_print_event,
+    )
     print(result.final_text)
     print(json.dumps({"stop_reason": result.stop_reason, "turns": result.turns,
                       "tool_calls": len(result.tool_calls)}), file=sys.stderr)

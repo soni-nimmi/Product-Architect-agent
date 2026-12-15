@@ -213,3 +213,16 @@ A record of every user prompt in this project and what was produced for it. Newe
 - Added `watchdog>=4` to `requirements.txt`, `scripts/graphify-watch.sh`, README watch section
 
 **Status:** Done. Watcher left running in the background.
+
+## Prompt 16: Run the agent loop live on a small task
+
+**User request (verbatim):**
+> run the agent loop live on a small task
+
+**Output:**
+- Demo PRD: `demos/live_greet/prd.md` (REQ-1 greet + REQ-2 pytest)
+- `harness/coder.py`: OpenRouter Anthropic-compatible client (`OPENROUTER_API_KEY`), `--max-tokens`, default OpenRouter model `anthropic/claude-sonnet-5.5`
+- Live run via OpenRouter `anthropic/claude-haiku-5.5` (credit-limited account): 3 turns, tools `read_file` → `write_file`×2 → end_turn
+- Agent wrote `greet.py` + `test_greet.py`; local pytest: **5 passed**
+
+**Status:** Done.

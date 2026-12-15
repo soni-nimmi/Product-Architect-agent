@@ -33,9 +33,14 @@ without it. Reference files open with `read_file` at `skill:getdesign/<file>`
 ## Running the coder agent
 
 ```bash
-export ANTHROPIC_API_KEY=...
+export ANTHROPIC_API_KEY=...              # or OPENROUTER_API_KEY (+ optional OPENROUTER_SSL_VERIFY=0)
 export AGENT_WORKSPACE=/path/to/project   # the only folder the agent can read or write
+# OpenRouter example:
+# export CODER_MODEL=anthropic/claude-haiku-5.5
 python -m harness.coder reconciled/spec.md
+# small live demo:
+# export AGENT_WORKSPACE=$PWD/demos/live_greet
+# python -m harness.coder prd.md --max-turns 20 --max-tokens 2500
 ```
 
 The coder reads the spec, writes code and tests, and edits existing Python by symbol with

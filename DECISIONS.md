@@ -65,3 +65,6 @@ Every decision made while building this project, with the reason. Newest entries
 | D-059 | `run_coder` uses `tools_for_agent("coder")` and `assert_has_graphify` so a custom tool list cannot drop find/graphify_build unnoticed. | Prevents regressions when wiring future agent runners. | 14 |
 | D-060 | Run live Graphify with `graphify watch .`, `GRAPHIFY_BACKEND=none`, after a one-shot `extract --code-only`. Require `watchdog`. | User asked to spin up a local live watcher. | 15 |
 | D-061 | Add `scripts/graphify-watch.sh` and document watch in README; keep `graphify-out/` gitignored. | Reproducible local start without committing generated graph artifacts. | 15 |
+| D-062 | Allow the coder to use OpenRouter via Anthropic SDK (`OPENROUTER_API_KEY` + `base_url`), falling back when `ANTHROPIC_API_KEY` is unset. | Live run had OpenRouter credits in the workshop `.env`, not Anthropic. | 16 |
+| D-063 | Live demo task is `demos/live_greet/` (tiny greet PRD). Generated `greet.py` / `test_greet.py` stay gitignored; PRD is committed. | Keeps the repo free of throwaway demo code while preserving the runnable prompt. | 16 |
+| D-064 | Live run used `anthropic/claude-haiku-5.5` with `--max-tokens 2500` because Sonnet hit a 402 credit/token cap on OpenRouter. | Cheaper model + lower max_tokens fits the available balance. | 16 |
