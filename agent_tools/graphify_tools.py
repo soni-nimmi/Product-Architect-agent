@@ -43,7 +43,8 @@ FIND_MODES = (
 BUILD_DESCRIPTION = (
     "Build or rebuild the workspace knowledge graph with Graphify "
     "(https://github.com/Graphify-Labs/graphify).\n\n"
-    "Use it once before relying on `find`, and again after large structural "
+    "Optional when using `find` (find auto-builds if the graph is missing). "
+    "Call this explicitly to index without querying, or after large structural "
     "changes (many new files, renames, or dependency rewires). It walks the "
     "AGENT_WORKSPACE, parses code with tree-sitter, and writes "
     "`graphify-out/graph.json` (plus cache/manifest). Default is --code-only: "
@@ -61,9 +62,11 @@ BUILD_DESCRIPTION = (
 FIND_DESCRIPTION = (
     "Find symbols, files, and relationships in the workspace via the Graphify "
     "knowledge graph — the replacement for text/glob find.\n\n"
-    "Prefer this over reading many files or guessing paths. The graph must "
-    "exist first: call graphify_build if `graphify-out/graph.json` is missing "
-    "or stale after big edits.\n\n"
+    "Prefer this over reading many files or guessing paths. Every call runs: "
+    "if `graphify-out/graph.json` is missing, Graphify builds it automatically "
+    "before answering (code-only). Set `rebuild=true` to force a fresh index "
+    "on this request (after large edits). You can still call graphify_build "
+    "explicitly when you only want to index without querying.\n\n"
     "Modes (`mode`):\n"
     "- query (default): plain-language question, e.g. 'what calls run_coder'.\n"
     "- path: how A connects to B — set `target` as B (and `query` as A).\n"
@@ -121,6 +124,13 @@ FIND_SCHEMA = {
             "minimum": 200,
             "maximum": 20000,
             "description": "Token budget for mode=query. Default 2000.",
+        },
+        "rebuild": {
+            "type": "boolean",
+            "description": (
+                "If true, rebuild the knowledge graph before this lookup. "
+                "If false (default), build only when the graph is missing."
+            ),
         },
     },
     "required": ["query"],
@@ -236,21 +246,29 @@ def _build(tool_input: dict[str, Any]) -> str:
     )
 
 
-def _ensure_graph() -> Path:
+def _ensure_graph(*, rebuild: bool = False) -> tuple[Path, bool]:
+    """Return (graph.json path, whether Graphify ran on this call).
+
+    Every find request must be able to run: build when missing, or when rebuild=True.
+    """
     path = _graph_path()
-    if not path.is_file():
-        raise ToolError(
-            f"No knowledge graph at '{GRAPH_REL.as_posix()}'. "
-            "Call graphify_build first, then retry find."
-        )
-    return path
+    ran = False
+    if rebuild or not path.is_file():
+        _build({"code_only": True, "force": rebuild})
+        path = _graph_path()
+        ran = True
+        if not path.is_file():
+            raise ToolError(
+                f"Graphify ran but '{GRAPH_REL.as_posix()}' was not created."
+            )
+    return path, ran
 
 
-def _find_via_python_query(question: str, depth: int, budget: int) -> str:
+def _find_via_python_query(question: str, depth: int, budget: int, graph_path: Path) -> str:
     from graphify.paths import read_graph_json
     from graphify.serve import _QUERY_NO_MATCH, _query_graph_text
 
-    path = _ensure_graph()
+    path = graph_path
     graph = read_graph_json(path)
     text = _query_graph_text(
         graph,
@@ -269,8 +287,10 @@ def _find_via_python_query(question: str, depth: int, budget: int) -> str:
     return _clip(text)
 
 
-def _find_via_cli(mode: str, query: str, target: str | None, depth: int, budget: int) -> str:
-    path = _ensure_graph()
+def _find_via_cli(
+    mode: str, query: str, target: str | None, depth: int, budget: int, graph_path: Path
+) -> str:
+    path = graph_path
     graph_flag = ["--graph", str(path)]
 
     if mode == "query":
@@ -338,24 +358,33 @@ def _find(tool_input: dict[str, Any]) -> str:
 
     depth = tool_input.get("depth", DEFAULT_QUERY_DEPTH)
     budget = tool_input.get("budget", DEFAULT_QUERY_BUDGET)
+    rebuild = tool_input.get("rebuild", False)
     if isinstance(depth, bool) or not isinstance(depth, int) or not 1 <= depth <= 8:
         raise ToolError("'depth' must be an integer from 1 to 8.")
     if isinstance(budget, bool) or not isinstance(budget, int) or not 200 <= budget <= 20000:
         raise ToolError("'budget' must be an integer from 200 to 20000.")
+    if not isinstance(rebuild, bool):
+        raise ToolError("'rebuild' must be a boolean when set.")
 
-    _ensure_graph()
+    # Always run Graphify for this request when needed (missing graph or rebuild=true).
+    graph_path, graph_ran = _ensure_graph(rebuild=rebuild)
 
     if mode == "query" and _module_available():
         try:
-            return _find_via_python_query(query, depth, budget)
+            answer = _find_via_python_query(query, depth, budget, graph_path)
         except ToolError:
             raise
         except Exception as exc:
             # Fall back to CLI if the private serve API moves.
-            cli = _find_via_cli(mode, query, target, depth, budget)
-            return cli + f"\n\n[Note: Python query API failed ({type(exc).__name__}); used CLI.]"
+            answer = _find_via_cli(mode, query, target, depth, budget, graph_path)
+            answer += f"\n\n[Note: Python query API failed ({type(exc).__name__}); used CLI.]"
+    else:
+        answer = _find_via_cli(mode, query, target, depth, budget, graph_path)
 
-    return _find_via_cli(mode, query, target, depth, budget)
+    if graph_ran:
+        kind = "rebuilt" if rebuild else "auto-built"
+        answer = f"[Knowledge graph {kind} for this request.]\n\n" + answer
+    return answer
 
 
 GRAPHIFY_BUILD = Tool(

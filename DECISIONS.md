@@ -60,3 +60,4 @@ Every decision made while building this project, with the reason. Newest entries
 | D-054 | Default extract is code-only (`GRAPHIFY_BACKEND=none`); docs/PDF LLM pass is opt-in via `code_only=false`. | Deterministic, no API key for the common path; aligns with Graphify's local-first design. | 12 |
 | D-055 | Ignore `vendor/`, `node_modules/`, caches via `.graphifyignore`; do not commit `graphify-out/`. | Prevents indexing the getdesign submodule tree into the project graph. | 12 |
 | D-056 | `find` uses Graphify's Python query/terse APIs when available, else CLI subprocess; never `shell=True`. | Stable Tool contract; avoids shell injection; works with the active interpreter. | 12 |
+| D-057 | `find` always runs Graphify when needed: auto-build if the graph is missing; optional `rebuild=true` forces a rebuild on that request. | User required it to run whenever requested, not fail asking for a prior graphify_build. | 13 |

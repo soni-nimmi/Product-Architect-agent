@@ -172,3 +172,19 @@ A record of every user prompt in this project and what was produced for it. Newe
 - Tests: `tests/test_graphify_tools.py`; suite **63 passed**
 
 **Status:** Done.
+
+## Prompt 13: Graphify find must run whenever requested
+
+**User request (verbatim):**
+> lets also build a knowledge graph using graphify and replace /build it the existing find tool that we use with it.
+>
+> https://github.com/Graphify-Labs/graphify
+>
+> also make sure that it runs whenever it is requested.
+
+**Output:**
+- `find` auto-builds the Graphify graph when missing; `rebuild=true` forces a fresh index on that call
+- Coder prompt: find builds on demand (no prior graphify_build required)
+- Tests for auto-build + rebuild; suite **63 passed**
+
+**Status:** Done.

@@ -26,11 +26,6 @@ def test_tool_sets_include_find_and_build():
     assert {t.name for t in default_tools()} >= {"find", "graphify_build", "read_file"}
 
 
-def test_find_requires_graph(ws):
-    r = FIND.run({"query": "hello"})
-    assert r.is_error and "graphify_build" in r.content
-
-
 def test_find_rejects_bad_mode(ws):
     # Pretend the graph exists so we fail on mode, not missing graph.
     graph = ws / "graphify-out" / "graph.json"
@@ -38,6 +33,16 @@ def test_find_rejects_bad_mode(ws):
     graph.write_text("{}")
     r = FIND.run({"query": "x", "mode": "grep"})
     assert r.is_error and "mode" in r.content.lower()
+
+
+@pytest.mark.skipif(not gt._module_available(), reason="graphifyy not installed")
+def test_find_auto_builds_when_graph_missing(ws):
+    assert not (ws / "graphify-out" / "graph.json").exists()
+    found = FIND.run({"query": "hello", "mode": "def"})
+    assert not found.is_error, found.content
+    assert (ws / "graphify-out" / "graph.json").is_file()
+    assert "auto-built" in found.content.lower()
+    assert "hello" in found.content.lower() or "a.py" in found.content
 
 
 @pytest.mark.skipif(not gt._module_available(), reason="graphifyy not installed")
@@ -50,6 +55,8 @@ def test_build_and_find_roundtrip(ws):
     found = FIND.run({"query": "hello", "mode": "def"})
     assert not found.is_error, found.content
     assert "hello" in found.content.lower() or "a.py" in found.content
+    # Existing graph: no auto-build banner on a normal find.
+    assert "auto-built" not in found.content.lower()
 
     callers = FIND.run({"query": "hello", "mode": "callers"})
     assert not callers.is_error, callers.content
@@ -57,6 +64,10 @@ def test_build_and_find_roundtrip(ws):
     q = FIND.run({"query": "what calls hello", "mode": "query", "depth": 2, "budget": 1500})
     assert not q.is_error, q.content
     assert q.content.strip()
+
+    rebuilt = FIND.run({"query": "hello", "mode": "def", "rebuild": True})
+    assert not rebuilt.is_error, rebuilt.content
+    assert "rebuilt" in rebuilt.content.lower()
 
 
 @pytest.mark.skipif(not gt._module_available(), reason="graphifyy not installed")
@@ -74,7 +85,7 @@ def test_build_force_rebuilds(ws):
 
 def test_path_mode_needs_target(ws, monkeypatch):
     monkeypatch.setattr(gt, "_module_available", lambda: True)
-    monkeypatch.setattr(gt, "_ensure_graph", lambda: Path("/tmp/x"))
+    monkeypatch.setattr(gt, "_ensure_graph", lambda rebuild=False: (Path("/tmp/x"), False))
 
     with pytest.raises(ToolError, match="target"):
         gt._find({"query": "A", "mode": "path"})
