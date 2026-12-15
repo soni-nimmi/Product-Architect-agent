@@ -188,3 +188,16 @@ A record of every user prompt in this project and what was produced for it. Newe
 - Tests for auto-build + rebuild; suite **63 passed**
 
 **Status:** Done.
+
+## Prompt 14: Give Graphify access to all agents
+
+**User request (verbatim):**
+> give its access to all the agents
+
+**Output:**
+- `shared_tools()` / `tools_for_agent(agent)` — every known agent gets `find` + `graphify_build`
+- `system_prompt_for` always appends `<shared_tools name="graphify">` for every agent
+- Orchestrator, Backend, Product Architect prompts list Graphify tools; coder runner asserts Graphify present
+- Suite **69 passed**
+
+**Status:** Done.

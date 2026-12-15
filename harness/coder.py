@@ -13,7 +13,7 @@ import os
 import sys
 from typing import Any, Callable
 
-from agent_tools import Tool, coder_tools
+from agent_tools import Tool, assert_has_graphify, tools_for_agent
 
 from .loop import RunResult, run_agent
 from .prompts import system_prompt_for
@@ -49,11 +49,13 @@ def run_coder(
         f"completely before writing any code:\n{listing}\n\n"
         "Write the code and its tests into the workspace, then give your final report."
     )
+    chosen = tools or tools_for_agent("coder")
+    assert_has_graphify(chosen)
     return run_agent(
         client=client or _default_client(),
         model=model or os.environ.get(CODER_MODEL_ENV) or DEFAULT_CODER_MODEL,
         system=system_prompt_for("coder", "coder-agent.md"),
-        tools=tools or coder_tools(),
+        tools=chosen,
         user_message=task,
         max_turns=max_turns,
         on_event=on_event,

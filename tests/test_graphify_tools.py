@@ -7,7 +7,16 @@ from pathlib import Path
 
 import pytest
 
-from agent_tools import FIND, GRAPHIFY_BUILD, coder_tools, default_tools
+from agent_tools import (
+    FIND,
+    GRAPHIFY_BUILD,
+    KNOWN_AGENTS,
+    assert_has_graphify,
+    coder_tools,
+    default_tools,
+    shared_tools,
+    tools_for_agent,
+)
 from agent_tools.base import ToolError
 from agent_tools import graphify_tools as gt
 
@@ -24,6 +33,20 @@ def test_tool_sets_include_find_and_build():
     names = {t.name for t in coder_tools()}
     assert {"find", "graphify_build", "read_file", "ast_edit"}.issubset(names)
     assert {t.name for t in default_tools()} >= {"find", "graphify_build", "read_file"}
+    assert {t.name for t in shared_tools()} == {"find", "graphify_build"}
+
+
+def test_every_known_agent_gets_graphify():
+    for agent in KNOWN_AGENTS:
+        tools = tools_for_agent(agent)
+        assert_has_graphify(tools)
+        names = {t.name for t in tools}
+        assert "find" in names and "graphify_build" in names
+
+
+def test_assert_has_graphify_rejects_incomplete_lists():
+    with pytest.raises(ValueError, match="find"):
+        assert_has_graphify(default_tools()[0:1])
 
 
 def test_find_rejects_bad_mode(ws):

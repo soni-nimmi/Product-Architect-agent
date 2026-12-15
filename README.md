@@ -44,14 +44,14 @@ The coder reads the spec, writes code and tests, and edits existing Python by sy
 
 ## Knowledge graph (Graphify)
 
-Code discovery uses [Graphify](https://github.com/Graphify-Labs/graphify) (`pip install graphifyy`).
+Code discovery uses [Graphify](https://github.com/Graphify-Labs/graphify) (`pip install graphifyy`). **Every agent** gets `find` + `graphify_build` via `tools_for_agent(name)` / `shared_tools()`, and `system_prompt_for` always appends the shared Graphify tool block.
 
 ```bash
-# or let the agent call the graphify_build tool
+# or let any agent call find / graphify_build
 graphify extract . --code-only
 ```
 
-That writes `graphify-out/graph.json`. The `find` tool queries it (query / path / explain / def / callers / …) instead of grepping. Paths under `.graphifyignore` (e.g. `vendor/`) are skipped.
+That writes `graphify-out/graph.json`. The `find` tool queries it (query / path / explain / def / callers / …) instead of grepping; it auto-builds if the graph is missing. Paths under `.graphifyignore` (e.g. `vendor/`) are skipped.
 
 ## Tests
 

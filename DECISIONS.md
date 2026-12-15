@@ -61,3 +61,5 @@ Every decision made while building this project, with the reason. Newest entries
 | D-055 | Ignore `vendor/`, `node_modules/`, caches via `.graphifyignore`; do not commit `graphify-out/`. | Prevents indexing the getdesign submodule tree into the project graph. | 12 |
 | D-056 | `find` uses Graphify's Python query/terse APIs when available, else CLI subprocess; never `shell=True`. | Stable Tool contract; avoids shell injection; works with the active interpreter. | 12 |
 | D-057 | `find` always runs Graphify when needed: auto-build if the graph is missing; optional `rebuild=true` forces a rebuild on that request. | User required it to run whenever requested, not fail asking for a prior graphify_build. | 13 |
+| D-058 | Graphify tools are shared across all agents via `shared_tools()` / `tools_for_agent()`, plus a mandatory prompt block in `system_prompt_for`. | User asked to give Graphify access to every agent, not only the coder. | 14 |
+| D-059 | `run_coder` uses `tools_for_agent("coder")` and `assert_has_graphify` so a custom tool list cannot drop find/graphify_build unnoticed. | Prevents regressions when wiring future agent runners. | 14 |
