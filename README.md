@@ -30,6 +30,18 @@ prompt on every run. That injects getdesign's `SKILL.md` in code, so the agent c
 without it. Reference files open with `read_file` at `skill:getdesign/<file>`
 (e.g. `skill:getdesign/TEMPLATE.md`).
 
+## Live demo UI (plan → act → observe)
+
+One-page ChatGPT-style UI that streams every triggered agent, tool call, and
+plan/act/observe phase over SSE:
+
+```bash
+pip install -r requirements.txt
+export OPENROUTER_API_KEY=...          # or ANTHROPIC_API_KEY
+export CODER_MODEL=deepseek/deepseek-v4-pro
+python webapp.py                       # http://127.0.0.1:8765
+```
+
 ## Running the coder agent
 
 ```bash

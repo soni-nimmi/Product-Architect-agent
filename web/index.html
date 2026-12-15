@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Agent Live</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="top">
+      <div class="brand">
+        <span class="mark" aria-hidden="true"></span>
+        <div>
+          <h1>Agent Live</h1>
+          <p class="sub">Multi-agent plan → act → observe</p>
+        </div>
+      </div>
+      <div class="meta">
+        <span id="modelPill" class="pill">model…</span>
+        <span id="readyPill" class="pill warn">checking</span>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="chat-pane" aria-label="Conversation">
+        <div id="messages" class="messages"></div>
+        <form id="composer" class="composer">
+          <textarea id="input" rows="1" placeholder="Ask the agents to plan or build something…" required></textarea>
+          <button type="submit" id="send">Send</button>
+        </form>
+        <p class="hint">Try: “Build a Python greet(name) helper with tests” — watch Orchestrator → Architect → Coder.</p>
+      </section>
+
+      <aside class="side" aria-label="Live agent activity">
+        <div class="side-block">
+          <h2>Agents</h2>
+          <ul id="roster" class="roster"></ul>
+        </div>
+        <div class="side-block">
+          <h2>Loop</h2>
+          <div id="phases" class="phases">
+            <div class="phase" data-phase="plan"><span>Plan</span></div>
+            <div class="phase" data-phase="act"><span>Act</span></div>
+            <div class="phase" data-phase="observe"><span>Observe</span></div>
+          </div>
+          <p id="phaseDetail" class="phase-detail">Waiting for a run…</p>
+        </div>
+        <div class="side-block grow">
+          <h2>Timeline</h2>
+          <ol id="timeline" class="timeline"></ol>
+        </div>
+      </aside>
+    </main>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

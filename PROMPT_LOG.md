@@ -238,3 +238,17 @@ A record of every user prompt in this project and what was produced for it. Newe
 - Live GLM 5.3 on `demos/live_greet_glm`: 6 turns, end_turn; pytest **4 passed**
 
 **Status:** Done.
+
+## Prompt 18: Live one-page agent UI (plan/act/observe)
+
+**User request (verbatim):**
+> Actually, no, let's not do that. Instead, let's actually build a one-paged website where we show live every agent that is getting triggered, and at the same time, let's say if the front end agent invokes a tool, okay, for example, we also show exactly what tool is getting invoked and what is like the plan act observe loop. So I want to demonstrate that. So it should be live. It can have a small interface like ChatGPT or Claude, whatever.
+
+**Output:**
+- `harness/loop.py`: emits plan / act / observe / agent_start|end phases
+- `harness/pipeline.py`: live Orchestrator → Architect → Coder demo chain
+- `webapp.py` + `web/` ChatGPT-style UI with SSE timeline, agent roster, phase lights
+- Server running at http://127.0.0.1:8765 (OpenRouter DeepSeek); smoke-tested SSE stream
+- Suite **70 passed**
+
+**Status:** Done.

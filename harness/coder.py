@@ -2,7 +2,7 @@
 
     python -m harness.coder reconciled/spec.md [more spec files...]
 
-Needs ANTHROPIC_API_KEY. File access is limited to AGENT_WORKSPACE (default: cwd).
+Needs ANTHROPIC_API_KEY or OPENROUTER_API_KEY. File access is limited to AGENT_WORKSPACE.
 """
 
 from __future__ import annotations
@@ -15,55 +15,9 @@ from typing import Any, Callable
 
 from agent_tools import Tool, assert_has_graphify, tools_for_agent
 
+from .llm_client import default_client, default_model
 from .loop import RunResult, run_agent
 from .prompts import system_prompt_for
-
-CODER_MODEL_ENV = "CODER_MODEL"
-DEFAULT_CODER_MODEL = "claude-sonnet-5-5"
-# Prefer the project's usual OpenRouter stack when ANTHROPIC_API_KEY is unset.
-DEFAULT_OPENROUTER_MODEL = "deepseek/deepseek-v4-pro"
-OPENROUTER_GLM_MODEL = "z-ai/glm-5.3"
-OPENROUTER_BASE_URL = "https://openrouter.ai/api"
-
-
-def _default_client() -> Any:
-    try:
-        import anthropic
-    except ImportError:
-        raise SystemExit("The coder needs the 'anthropic' package: pip install anthropic") from None
-
-    if os.environ.get("ANTHROPIC_API_KEY"):
-        return anthropic.Anthropic()
-
-    # OpenRouter exposes an Anthropic-compatible Messages API (same tool_use loop).
-    openrouter_key = os.environ.get("OPENROUTER_API_KEY")
-    if openrouter_key:
-        kwargs: dict[str, Any] = {
-            "api_key": openrouter_key,
-            "base_url": os.environ.get("OPENROUTER_BASE_URL", OPENROUTER_BASE_URL),
-        }
-        # Optional insecure SSL (some local setups). Prefer httpx2 when the SDK needs it.
-        if os.environ.get("OPENROUTER_SSL_VERIFY", "1").strip() in ("0", "false", "False"):
-            try:
-                import httpx2 as httpx_mod
-            except ImportError:
-                import httpx as httpx_mod
-            kwargs["http_client"] = httpx_mod.Client(verify=False)
-        return anthropic.Anthropic(**kwargs)
-
-    raise SystemExit(
-        "Set ANTHROPIC_API_KEY, or OPENROUTER_API_KEY for the Anthropic-compatible OpenRouter API."
-    )
-
-
-def _default_model() -> str:
-    if os.environ.get(CODER_MODEL_ENV):
-        return os.environ[CODER_MODEL_ENV]
-    if os.environ.get("ANTHROPIC_API_KEY"):
-        return DEFAULT_CODER_MODEL
-    if os.environ.get("OPENROUTER_API_KEY"):
-        return os.environ.get("OPENROUTER_MODEL") or DEFAULT_OPENROUTER_MODEL
-    return DEFAULT_CODER_MODEL
 
 
 def run_coder(
@@ -87,22 +41,27 @@ def run_coder(
     chosen = tools or tools_for_agent("coder")
     assert_has_graphify(chosen)
     return run_agent(
-        client=client or _default_client(),
-        model=model or _default_model(),
+        client=client or default_client(),
+        model=model or default_model(),
         system=system_prompt_for("coder", "coder-agent.md"),
         tools=chosen,
         user_message=task,
         max_turns=max_turns,
         max_tokens=max_tokens,
         on_event=on_event,
+        agent="coder",
     )
 
 
 def _print_event(event: dict[str, Any]) -> None:
-    if event["type"] == "tool":
-        flag = " (error)" if event["is_error"] else ""
-        target = event["input"].get("path") or event["input"].get("query") or ""
-        print(f"[{event['turn']}] {event['name']} {target}{flag}", file=sys.stderr)
+    kind = event.get("type")
+    if kind == "act":
+        target = (event.get("input") or {}).get("path") or (event.get("input") or {}).get("query") or ""
+        print(f"[{event.get('turn')}] act {event.get('name')} {target}", file=sys.stderr)
+    elif kind == "tool":
+        flag = " (error)" if event.get("is_error") else ""
+        target = (event.get("input") or {}).get("path") or (event.get("input") or {}).get("query") or ""
+        print(f"[{event.get('turn')}] {event.get('name')} {target}{flag}", file=sys.stderr)
 
 
 def main() -> int:
