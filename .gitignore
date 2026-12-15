@@ -1,0 +1,7 @@
+.cache/
+.claude/
+.config/
+.npm/
+.npm-global/
+.ssh/
+.gitconfig

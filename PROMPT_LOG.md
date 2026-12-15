@@ -1,0 +1,36 @@
+# Prompt Log
+
+A record of every user prompt in this project and what was produced for it. Newest entries at the bottom.
+
+## Prompt 1: Build the multi-agent coding system prompts
+
+**User request (verbatim):**
+> Build multi agent coding sustem so that it will have follwing agents -
+> Frontend agent - UI and UX
+> Backend agent
+> Data Modeling Agent - schemas & SQL Code (do not use an ORM)
+> Web fetching agent for reading updated documentation for APIs
+> product architect + product designer agent
+> Refactoring agent
+> QA test generation agent
+>
+> build the backend and product architect + designer agent
+> only build me the prompt for these agents and nothing else.
+
+**Output:**
+- `prompts/product-architect-designer-agent.md`
+- `prompts/backend-agent.md`
+
+**Status:** Done. Frontend, Data Modeling, Web fetching, Refactoring and QA agent prompts are not built yet (not requested).
+
+## Prompt 2: Logging and commit workflow
+
+**User request (verbatim, from screenshot):**
+> for every prompt that we write, note that to a file, note every decision to another file and commit and push after every prompt.
+
+**Output:**
+- `PROMPT_LOG.md` (this file)
+- `DECISIONS.md`
+- Git repository initialised and committed
+
+**Status:** Done. Push depends on a remote being configured; see `DECISIONS.md` D-008.
