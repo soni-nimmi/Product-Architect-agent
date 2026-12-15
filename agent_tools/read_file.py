@@ -21,7 +21,7 @@ DESCRIPTION = (
     "- `path` is relative to the workspace root. Absolute paths and paths that escape "
     "the workspace are rejected.\n"
     "- Paths starting with 'skill:<name>/' read from a loaded skill's own folder "
-    "(read-only), e.g. 'skill:impeccable/reference/craft-floor.md'. Use these to open "
+    "(read-only), e.g. 'skill:getdesign/TEMPLATE.md'. Use these to open "
     "the reference files a skill points to.\n"
     "- Returns up to `limit` lines (default 2000) starting at line `offset` (1-based, "
     "default 1). If the file is longer, the output ends with a note giving the offset "

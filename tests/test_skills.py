@@ -74,16 +74,16 @@ def test_missing_manifest_and_bad_path(repo):
         build_skill_prompt("frontend", repo)
 
 
-# ---- the real impeccable submodule wired to the frontend agent ----
+# ---- the real getdesign submodule wired to the frontend agent ----
 
-IMPECCABLE = REPO_ROOT / "vendor/impeccable/plugin/skills/impeccable/SKILL.md"
+GETDESIGN = REPO_ROOT / "vendor/getdesign/skills/getdesign/SKILL.md"
 
 
-@pytest.mark.skipif(not IMPECCABLE.is_file(), reason="submodule not initialised")
-def test_frontend_agent_always_gets_impeccable():
+@pytest.mark.skipif(not GETDESIGN.is_file(), reason="submodule not initialised")
+def test_frontend_agent_always_gets_getdesign():
     prompt = build_skill_prompt("frontend")
-    assert '<skill name="impeccable" root="skill:impeccable">' in prompt
-    assert "craft-floor.md" in prompt
+    assert '<skill name="getdesign" root="skill:getdesign">' in prompt
+    assert "TEMPLATE.md" in prompt or "design.md" in prompt
     assert "${CLAUDE_SKILL_DIR}" not in prompt
-    r = READ_FILE.run({"path": "skill:impeccable/reference/craft-floor.md", "limit": 5})
+    r = READ_FILE.run({"path": "skill:getdesign/TEMPLATE.md", "limit": 5})
     assert not r.is_error and r.content.strip()

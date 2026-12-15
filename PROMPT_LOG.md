@@ -143,3 +143,17 @@ A record of every user prompt in this project and what was produced for it. Newe
 - Full suite: 56 passed, 1 skipped.
 
 **Status:** Done (reuse).
+
+## Prompt 11: Replace impeccable with getdesign
+
+**User request (verbatim):**
+> remove impeccable, get getdesign md instead. its also aviailable as a github repo so lets use that.
+
+**Output:**
+- Removed submodule `vendor/impeccable`
+- Added submodule `vendor/getdesign` → https://github.com/MohtashamMurshid/getdesign (pinned to `main` @ `0f76d06`)
+- `agents/frontend/skills.json` now always-loads `getdesign` from `vendor/getdesign/skills/getdesign`
+- Updated README, skill loader hint, `read_file` example, harness prompt comment, `tests/test_skills.py`
+- Suite: 57 passed (getdesign integration test no longer skipped)
+
+**Status:** Done.

@@ -2,9 +2,9 @@
   "agent": "frontend",
   "required_skills": [
     {
-      "name": "impeccable",
-      "path": "vendor/impeccable/plugin/skills/impeccable",
-      "source": "https://github.com/pbakaus/impeccable",
+      "name": "getdesign",
+      "path": "vendor/getdesign/skills/getdesign",
+      "source": "https://github.com/MohtashamMurshid/getdesign",
       "always_load": true
     }
   ]

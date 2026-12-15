@@ -29,7 +29,7 @@ def system_prompt_for(
     """Prompt text plus, if agents/<agent>/skills.json exists, its required skills.
 
     Skills are added here, in code, every time, so an agent with required skills
-    (the frontend agent's impeccable) can never run without them.
+    (the frontend agent's getdesign) can never run without them.
     """
     root = repo_root or REPO_ROOT
     prompt = load_prompt(prompt_file, root)

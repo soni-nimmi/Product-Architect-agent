@@ -74,8 +74,8 @@ def load_required_skills(agent: str, repo_root: Path | None = None) -> list[Skil
         skill_md = directory / "SKILL.md"
         if not skill_md.is_file():
             hint = (
-                " The impeccable submodule looks uninitialised: run "
-                "'git submodule update --init --depth 1 vendor/impeccable'."
+                " The getdesign submodule looks uninitialised: run "
+                "'git submodule update --init --depth 1 vendor/getdesign'."
                 if "vendor/" in rel
                 else ""
             )
