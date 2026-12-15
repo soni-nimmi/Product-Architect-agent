@@ -84,3 +84,18 @@ A record of every user prompt in this project and what was produced for it. Newe
 - `tests/test_skills.py`, `README.md`
 
 **Status:** Done. The frontend agent prompt itself is not built yet; the harness must call `build_skill_prompt("frontend")` on every run (D-029).
+
+## Prompt 7: Orchestrator prompt and the coder agent
+
+**User request (verbatim):**
+> lets also build an orchestrator agent -- that reads all the PRDs and reconcile all of the differences -- just the prompt
+> now lets build the agent logo -- something that reads the PRDs and writes the actual code -- build it using an AST where necessary
+
+**Output:**
+- `prompts/orchestrator-agent.md` (prompt only, as asked)
+- `prompts/coder-agent.md`
+- `agent_tools/ast_tools.py`: `ast_outline`, `ast_edit` (Python)
+- `harness/` (`loop.py`, `prompts.py`, `coder.py`): minimal agent loop and the coder runner
+- `tests/test_ast_tools.py`, `tests/test_harness.py` (57 tests total, all passing, no network)
+
+**Status:** Done. "agent logo" was read as "agent logic" (see D-032). Not run against the live API (no key in this session).

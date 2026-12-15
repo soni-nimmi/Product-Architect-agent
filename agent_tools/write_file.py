@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import tempfile
+from pathlib import Path
 from typing import Any
 
 from .base import Tool, ToolError, require_str
@@ -51,6 +52,20 @@ INPUT_SCHEMA = {
 }
 
 
+def atomic_write(path: Path, data: bytes) -> None:
+    """Write bytes to path atomically (temp file + rename), creating parent dirs."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=".write_", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        os.replace(tmp_name, path)
+    except BaseException:
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
+        raise
+
+
 def _write_file(tool_input: dict[str, Any]) -> str:
     raw_path = require_str(tool_input, "path")
     content = tool_input.get("content")
@@ -77,16 +92,7 @@ def _write_file(tool_input: dict[str, Any]) -> str:
             "write_file again with overwrite=true to replace it, or choose a new path."
         )
 
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=".write_", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "wb") as fh:
-            fh.write(data)
-        os.replace(tmp_name, path)
-    except BaseException:
-        if os.path.exists(tmp_name):
-            os.unlink(tmp_name)
-        raise
+    atomic_write(path, data)
 
     lines = content.count("\n") + (1 if content and not content.endswith("\n") else 0)
     verb = "Overwrote" if existed else "Created"

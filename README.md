@@ -17,7 +17,8 @@ Without the submodule, loading the frontend agent's skills fails on purpose (`Sk
 ## Layout
 
 - `prompts/`: agent system prompts
-- `agent_tools/`: `read_file`, `write_file`, `web_search`, plus `skills.py` (always-on skills)
+- `agent_tools/`: `read_file`, `write_file`, `web_search`, `ast_outline`, `ast_edit` (Python), plus `skills.py` (always-on skills)
+- `harness/`: minimal agent loop (`loop.py`), prompt loader, and the coder agent (`coder.py`)
 - `agents/<agent>/skills.json`: skills an agent must load on every run
 - `vendor/impeccable/`: design skill (git submodule, pinned to a commit)
 - `PROMPT_LOG.md`, `DECISIONS.md`: every prompt and every decision
@@ -27,6 +28,18 @@ Without the submodule, loading the frontend agent's skills fails on purpose (`Sk
 The harness must append `build_skill_prompt("frontend")` to the frontend agent's system
 prompt on every run. That injects impeccable's SKILL.md in code, so the agent cannot run
 without it. Reference files open with `read_file` at `skill:impeccable/reference/<file>`.
+
+## Running the coder agent
+
+```bash
+export ANTHROPIC_API_KEY=...
+export AGENT_WORKSPACE=/path/to/project   # the only folder the agent can read or write
+python -m harness.coder reconciled/spec.md
+```
+
+The coder reads the spec, writes code and tests, and edits existing Python by symbol with
+`ast_edit`. It cannot run code or tests (no shell tool yet). The orchestrator
+(`prompts/orchestrator-agent.md`) is a prompt only; it has no runner yet.
 
 ## Tests
 
