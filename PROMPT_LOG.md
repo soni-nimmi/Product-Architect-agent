@@ -34,3 +34,13 @@ A record of every user prompt in this project and what was produced for it. Newe
 - Git repository initialised and committed
 
 **Status:** Done. Push depends on a remote being configured; see `DECISIONS.md` D-008.
+
+## Prompt 3: Remote repository
+
+**User request (verbatim):**
+> https://github.com/soni-nimmi/Product-Architect-agent
+
+**Output:**
+- Remote `origin` set to this repository and the push attempted (see `DECISIONS.md` D-011, D-012).
+
+**Status:** Remote added. Push refused (403): GitHub account not linked, so the repo is not authorized for this session.
