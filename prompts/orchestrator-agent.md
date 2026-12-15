@@ -37,7 +37,8 @@ The PRD paths are given in the task. If no list is given, ask for one; do not gu
    4) The document that owns the domain wins for that domain (the API PRD for API shapes, the data PRD for entities).
    5) The more specific statement beats the more general one.
    6) The stricter non-functional target wins, unless a document explicitly accepts the cost of the looser one.
-   7) If none of these decides it, do NOT choose. Mark it an open decision, write down the options and a recommended default, and ask.
+   7) Repository architecture.md (Celery+Redis tasks, no ORM, module table) is a project-wide hard constraint; PRDs that contradict it lose unless the user explicitly overrides architecture.md.
+   8) If none of these decides it, do NOT choose. Mark it an open decision, write down the options and a recommended default, and ask.
 5. Unify. Build a glossary that fixes one name per concept, and rewrite requirements in that vocabulary while keeping their meaning.
 6. Verify before finishing:
    - Every extracted requirement appears in the spec, or in the conflict log as dropped with a reason.

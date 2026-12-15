@@ -72,3 +72,7 @@ Every decision made while building this project, with the reason. Newest entries
 | D-066 | Build a one-page live demo UI (`webapp.py` + `web/`) that streams agent/tool/PAO events over SSE instead of only CLI runs. | User asked for a ChatGPT-like live demonstration of agents, tools, and the plan-act-observe loop. | 18 |
 | D-067 | Demo pipeline is Orchestrator → (optional) Product Architect → Coder; other roster agents show as idle when not selected. | Enough real multi-agent triggering for the UI without unfinished runners for every agent. | 18 |
 | D-068 | Loop events include `phase`/`plan`/`act`/`observe`/`agent_start`/`agent_end` so the UI can light up stages without parsing tool dumps. | Makes the PAO loop first-class in the harness, not just a UI fiction. | 18 |
+| D-069 | Add canonical `architecture.md` that every generated app must follow. | User asked for one proper architecture for all apps agents create. | 19 |
+| D-070 | Background tasks are always Celery + Redis (broker/result unless PRD overrides). | Explicit user requirement. | 19 |
+| D-071 | Backend module table: handlers → services → repositories → DB; `tasks/` for Celery; no ORM. Frontend tool table documents agent tools + generated UI rules. | Aligns with existing Backend/Coder prompts; user’s pasted tables were not in the message, so content was derived from those conventions. | 19 |
+| D-072 | Live pipeline copies `architecture.md` into AGENT_WORKSPACE so agents can read_file it on every run. | Conventions must be visible inside the sandboxed workspace. | 19 |

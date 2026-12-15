@@ -66,6 +66,11 @@ def run_live_pipeline(
     """Execute the demo agent chain; returns a summary for the chat bubble."""
     workspace = Path(workspace)
     workspace.mkdir(parents=True, exist_ok=True)
+    # Ship canonical conventions into the app workspace so agents always see them.
+    arch_src = Path(__file__).resolve().parent.parent / "architecture.md"
+    arch_dst = workspace / "architecture.md"
+    if arch_src.is_file() and (not arch_dst.is_file() or arch_dst.read_bytes() != arch_src.read_bytes()):
+        arch_dst.write_bytes(arch_src.read_bytes())
     api = client or default_client()
     model_name = model or default_model()
 
@@ -85,10 +90,12 @@ def run_live_pipeline(
         f"{user_message}\n\n"
         "Your job in this live demo:\n"
         "1. Use find or read_file if helpful to see what already exists in the workspace.\n"
-        "2. Write a short routing plan to `live/plan.md` with sections:\n"
+        "2. Read `architecture.md` if present (repository conventions: Celery+Redis tasks, "
+        "module layout, no ORM) and respect it as a hard constraint.\n"
+        "3. Write a short routing plan to `live/plan.md` with sections:\n"
         "   ## Goal\n   ## Agents (bullet list of which agents should run and why)\n"
         "   ## Next step\n"
-        "3. End with a one-paragraph summary for the user.\n"
+        "4. End with a one-paragraph summary for the user.\n"
         "Do not write application code yourself."
     )
     tools = tools_for_agent("orchestrator")
@@ -124,6 +131,8 @@ def run_live_pipeline(
             "- Summary (3 sentences)\n"
             "- REQ-1 … REQ-N with acceptance criteria\n"
             "- Non-goals\n"
+            "- Architecture notes that follow repository `architecture.md` "
+            "(Celery+Redis for async tasks, no ORM, module table)\n"
             "Keep it small enough that the Coder agent can implement in a few files. "
             "Use write_file. Do not write production application source code."
         )
@@ -156,8 +165,9 @@ def run_live_pipeline(
             prd = "live/prd.md"
         coder_task = (
             "Implement the specification completely, including tests.\n"
-            f"Read `{prd}` first. Prefer find for discovery. Write code under the workspace "
-            "root (not inside prompts/). Tag implementations with requirement IDs.\n\n"
+            f"Read `{prd}` and repository `architecture.md` first (follow its module layout, "
+            "no ORM, Celery+Redis for tasks). Prefer find for discovery. Write code under the "
+            "workspace root (not inside prompts/). Tag implementations with requirement IDs.\n\n"
             f"Original user request for context:\n{user_message}"
         )
         tools = tools_for_agent("coder")

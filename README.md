@@ -16,9 +16,11 @@ Without the submodule, loading the frontend agent's skills fails on purpose (`Sk
 
 ## Layout
 
+- `architecture.md`: **canonical app architecture** for everything agents generate (Celery+Redis tasks, backend module table, frontend tool rules)
 - `prompts/`: agent system prompts
 - `agent_tools/`: `read_file`, `write_file`, `web_search`, `graphify_build`, `find` (Graphify knowledge graph), `ast_outline`, `ast_edit` (Python), plus `skills.py` (always-on skills)
-- `harness/`: minimal agent loop (`loop.py`), prompt loader, and the coder agent (`coder.py`)
+- `harness/`: minimal agent loop (`loop.py`), prompt loader, live pipeline, and the coder agent (`coder.py`)
+- `webapp.py` + `web/`: live ChatGPT-style demo UI (plan → act → observe)
 - `agents/<agent>/skills.json`: skills an agent must load on every run
 - `vendor/getdesign/`: design.md skill (git submodule, pinned to a commit on `main`)
 - `PROMPT_LOG.md`, `DECISIONS.md`: every prompt and every decision

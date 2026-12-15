@@ -252,3 +252,21 @@ A record of every user prompt in this project and what was produced for it. Newe
 - Suite **70 passed**
 
 **Status:** Done.
+
+## Prompt 19: Canonical architecture.md (Celery+Redis, module tables)
+
+**User request (verbatim):**
+> For all of the files that our app creates, let's follow these set of conventions so that all of the apps that we create out of it come out with one proper architecture.
+>
+> for tasks, use celery+redis
+>
+> (pasted: the backend module responsibility table, and the frontend tool table with its rules)
+>
+> lets put these conventions into a file called architecture.md file.
+
+**Output:**
+- `architecture.md` — Celery+Redis tasks, backend module responsibility table, frontend tool/app rules
+- Wired into Backend / Coder / Product Architect / Orchestrator prompts and live pipeline (copies `architecture.md` into AGENT_WORKSPACE)
+- Note: the user’s pasted tables did not arrive in the message body; tables were reconstructed from existing agent conventions + the Celery+Redis mandate
+
+**Status:** Done.
