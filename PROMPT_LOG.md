@@ -270,3 +270,15 @@ A record of every user prompt in this project and what was produced for it. Newe
 - Note: the user’s pasted tables did not arrive in the message body; tables were reconstructed from existing agent conventions + the Celery+Redis mandate
 
 **Status:** Done.
+
+## Prompt 20: Dental clinic booking app (patient picks a time slot)
+
+**User request (verbatim):**
+> a booking app for a small dental clinic patience pick a time slot
+
+**Output:**
+- `apps/dental_booking/` following `architecture.md`: FastAPI handlers → services → SQLite repositories (no ORM), Celery + Redis confirmation task, static `web/` slot picker
+- API: `GET /api/clinic`, `GET /api/slots?day=`, `POST /api/bookings`
+- `docker-compose.yml` for Redis; README run instructions; pytest **4 passed**
+
+**Status:** Done.

@@ -18,5 +18,6 @@ demos/live_greet_glm/test_greet.py
 demos/live_greet_glm/graphify-out/
 demos/live_greet_glm/__pycache__/
 demos/live_ui_workspace/
-
+apps/dental_booking/.venv/
+apps/dental_booking/data/
 
