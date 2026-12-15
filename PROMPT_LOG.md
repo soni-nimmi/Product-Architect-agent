@@ -99,3 +99,15 @@ A record of every user prompt in this project and what was produced for it. Newe
 - `tests/test_ast_tools.py`, `tests/test_harness.py` (57 tests total, all passing, no network)
 
 **Status:** Done. "agent logo" was read as "agent logic" (see D-032). Not run against the live API (no key in this session).
+
+## Prompt 8: Point Cursor session at this repository
+
+**User request (verbatim):**
+> https://github.com/soni-nimmi/Product-Architect-agent
+
+**Output:**
+- Local clone at `Desktop/Cursor ai/Product-Architect-agent` (shallow; submodule not required for this step)
+- `.cursor/rules/log-prompt-decide-push.mdc` so Cursor keeps logging prompts/decisions and committing/pushing here
+- Confirmed existing layout: `prompts/` (backend, product-architect-designer, orchestrator, coder), `agent_tools/`, `harness/`, logs
+
+**Status:** Done. This repo is the multi-agent coding system home for subsequent work in this Cursor session.

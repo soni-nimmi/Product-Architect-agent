@@ -1,0 +1,18 @@
+---
+description: After every user prompt, log prompt + decisions, then commit and push
+alwaysApply: true
+---
+
+# Log prompts, decisions, commit and push
+
+At the end of every turn that responds to a user prompt, do all three — do not wait to be asked:
+
+1. **Prompt log** — Append the user's prompt (redact secrets) to `PROMPT_LOG.md`, newest at the bottom, matching existing entry style (Prompt N, verbatim request, output, status).
+
+2. **Decision log** — Append material decisions to `DECISIONS.md` as new `D-NNN` rows (why, linked prompt number). Skip only if the turn made no decisions.
+
+3. **Commit and push** — Stage relevant files (never `.env` or secrets), commit, push to `origin`.
+
+Order: finish the requested work → update both logs → commit → push.
+
+This repository ([Product-Architect-agent](https://github.com/soni-nimmi/Product-Architect-agent)) is the home for the multi-agent coding system. Do not divert that work into other local folders unless the user says so.
