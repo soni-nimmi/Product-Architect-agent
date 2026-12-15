@@ -54,3 +54,18 @@ A record of every user prompt in this project and what was produced for it. Newe
 - Repository authorized for the session, previous commits pushed to `origin/main`.
 
 **Status:** Done. Pushed.
+
+## Prompt 5: Build the tools (read, write, web_search)
+
+**User request (verbatim):**
+> we take user input PRDs out of it.
+> 1. let's build tool --read, write , web_search
+> only build the tools--and their description and use an appropriate llm for web search
+> don't build the harness yet
+
+**Output:**
+- `agent_tools/` package: `base.py`, `workspace.py`, `read_file.py`, `write_file.py`, `web_search.py`, `__init__.py`
+- `tests/test_tools.py` (20 tests, all passing; web_search tested with a fake client, not the live API)
+- `requirements.txt`
+
+**Status:** Done. No agent loop or harness built. web_search not yet run against the live API (no API key in this session).
