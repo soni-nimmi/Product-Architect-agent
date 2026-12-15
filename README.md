@@ -53,6 +53,19 @@ graphify extract . --code-only
 
 That writes `graphify-out/graph.json`. The `find` tool queries it (query / path / explain / def / callers / …) instead of grepping; it auto-builds if the graph is missing. Paths under `.graphifyignore` (e.g. `vendor/`) are skipped.
 
+### Live watch (local)
+
+Keep the graph fresh while you edit:
+
+```bash
+pip install -r requirements.txt   # includes watchdog
+export GRAPHIFY_BACKEND=none GRAPHIFY_QUERY_LOG_DISABLE=1
+graphify extract . --code-only    # bootstrap once
+graphify watch .                  # rebuilds on code changes (Ctrl+C to stop)
+```
+
+Or: `./scripts/graphify-watch.sh`
+
 ## Tests
 
 ```bash

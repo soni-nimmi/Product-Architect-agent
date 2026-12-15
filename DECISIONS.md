@@ -63,3 +63,5 @@ Every decision made while building this project, with the reason. Newest entries
 | D-057 | `find` always runs Graphify when needed: auto-build if the graph is missing; optional `rebuild=true` forces a rebuild on that request. | User required it to run whenever requested, not fail asking for a prior graphify_build. | 13 |
 | D-058 | Graphify tools are shared across all agents via `shared_tools()` / `tools_for_agent()`, plus a mandatory prompt block in `system_prompt_for`. | User asked to give Graphify access to every agent, not only the coder. | 14 |
 | D-059 | `run_coder` uses `tools_for_agent("coder")` and `assert_has_graphify` so a custom tool list cannot drop find/graphify_build unnoticed. | Prevents regressions when wiring future agent runners. | 14 |
+| D-060 | Run live Graphify with `graphify watch .`, `GRAPHIFY_BACKEND=none`, after a one-shot `extract --code-only`. Require `watchdog`. | User asked to spin up a local live watcher. | 15 |
+| D-061 | Add `scripts/graphify-watch.sh` and document watch in README; keep `graphify-out/` gitignored. | Reproducible local start without committing generated graph artifacts. | 15 |

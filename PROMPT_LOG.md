@@ -201,3 +201,15 @@ A record of every user prompt in this project and what was produced for it. Newe
 - Suite **69 passed**
 
 **Status:** Done.
+
+## Prompt 15: Run Graphify watch live locally
+
+**User request (verbatim):**
+> yes do it live using graphify watch. spin up an instance locally.
+
+**Output:**
+- Bootstrapped `graphify-out/graph.json` (249 nodes, 613 edges, code-only; `vendor/` ignored)
+- Installed `watchdog`; started `graphify watch .` locally (rebuild verified on file change)
+- Added `watchdog>=4` to `requirements.txt`, `scripts/graphify-watch.sh`, README watch section
+
+**Status:** Done. Watcher left running in the background.
