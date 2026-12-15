@@ -44,3 +44,13 @@ A record of every user prompt in this project and what was produced for it. Newe
 - Remote `origin` set to this repository and the push attempted (see `DECISIONS.md` D-011, D-012).
 
 **Status:** Remote added. Push refused (403): GitHub account not linked, so the repo is not authorized for this session.
+
+## Prompt 4: GitHub connected
+
+**User request (verbatim):**
+> done
+
+**Output:**
+- Repository authorized for the session, previous commits pushed to `origin/main`.
+
+**Status:** Done. Pushed.

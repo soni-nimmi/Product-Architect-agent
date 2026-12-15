@@ -16,3 +16,5 @@ Every decision made while building this project, with the reason. Newest entries
 | D-010 | Keep two log files: `PROMPT_LOG.md` (what was asked and produced) and `DECISIONS.md` (why). | User asked for prompts and decisions in separate files. | 2 |
 | D-011 | Use https://github.com/soni-nimmi/Product-Architect-agent as `origin`. | User supplied it as the push destination. | 3 |
 | D-012 | Commit locally and leave the push pending. The push was refused (403) because GitHub is not linked to this session, so the repo cannot be authorized. | No credential is available; nothing in the session can work around it. | 3 |
+| D-013 | Point `origin` at `https://github.com/soni-nimmi/product-architect-agent` (lowercase). | The session authorized that spelling; GitHub redirects it to `Product-Architect-agent`. | 4 |
+| D-014 | Ignore the `product-architect-agent/` clone folder in `.gitignore`; push from `/home/claude` using the existing history. | The remote was empty, so pushing the existing repo keeps the commit history and avoids a nested repo. | 4 |
