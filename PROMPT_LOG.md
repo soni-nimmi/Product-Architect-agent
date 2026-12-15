@@ -157,3 +157,18 @@ A record of every user prompt in this project and what was produced for it. Newe
 - Suite: 57 passed (getdesign integration test no longer skipped)
 
 **Status:** Done.
+
+## Prompt 12: Graphify knowledge graph + replace find
+
+**User request (verbatim):**
+> lets also build a knowledge graph using graphify and replace build if the existing find tool that we use with it
+>
+> GitHub - Graphify-Labs/graphify: Turn any codebase, with its docs, SQL schemas, configs, and PDFs, i…
+
+**Output:**
+- `agent_tools/graphify_tools.py`: `graphify_build` + `find` (Graphify-backed; modes query/path/explain/def/callers/callees/chain/importers/outline/tests)
+- Wired into `default_tools()` / `coder_tools()`; coder prompt updated to prefer `find` over blind file discovery
+- `graphifyy>=0.9.130` in `requirements.txt`; `.graphifyignore` (skips `vendor/` etc.); `graphify-out/` gitignored
+- Tests: `tests/test_graphify_tools.py`; suite **63 passed**
+
+**Status:** Done.

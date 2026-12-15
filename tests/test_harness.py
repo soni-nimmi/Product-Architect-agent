@@ -59,9 +59,11 @@ def test_coder_end_to_end_reads_prd_writes_and_ast_edits_code(ws):
     assert [r["tool_use_id"] for r in last_user] == ["t4", "t5"]
     assert last_user[1]["is_error"] and "Unknown tool" in last_user[1]["content"]
     assert "app.py" in last_user[0]["content"] and "def greet" in last_user[0]["content"]
-    # first request carries the system prompt, all 5 tools, and the spec path
+    # first request carries the system prompt, coder tools, and the spec path
     first = client.requests[0]
-    assert "Coder" in first["system"] and len(first["tools"]) == 5
+    tool_names = {t["name"] for t in first["tools"]}
+    assert "Coder" in first["system"] and len(first["tools"]) == len(coder_tools())
+    assert {"read_file", "find", "graphify_build", "ast_edit"}.issubset(tool_names)
     assert "prd.md" in first["messages"][0]["content"]
 
 

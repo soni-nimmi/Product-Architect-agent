@@ -177,10 +177,18 @@ def test_web_search_without_key(monkeypatch):
 
 def test_api_definitions():
     tools = default_tools()
-    assert [t.name for t in tools] == ["read_file", "write_file", "web_search"]
+    assert [t.name for t in tools] == [
+        "read_file", "write_file", "find", "graphify_build", "web_search",
+    ]
     for t in tools:
         d = t.to_api()
         assert set(d) == {"name", "description", "input_schema"}
         assert len(d["description"]) > 200
         assert d["input_schema"]["type"] == "object"
-        assert "query" in d["input_schema"]["required"] or "path" in d["input_schema"]["required"]
+        required = d["input_schema"].get("required") or []
+        if t.name == "graphify_build":
+            assert required == []
+        else:
+            assert "query" in required or "path" in required or "content" in (
+                d["input_schema"].get("properties") or {}
+            )

@@ -17,7 +17,7 @@ Without the submodule, loading the frontend agent's skills fails on purpose (`Sk
 ## Layout
 
 - `prompts/`: agent system prompts
-- `agent_tools/`: `read_file`, `write_file`, `web_search`, `ast_outline`, `ast_edit` (Python), plus `skills.py` (always-on skills)
+- `agent_tools/`: `read_file`, `write_file`, `web_search`, `graphify_build`, `find` (Graphify knowledge graph), `ast_outline`, `ast_edit` (Python), plus `skills.py` (always-on skills)
 - `harness/`: minimal agent loop (`loop.py`), prompt loader, and the coder agent (`coder.py`)
 - `agents/<agent>/skills.json`: skills an agent must load on every run
 - `vendor/getdesign/`: design.md skill (git submodule, pinned to a commit on `main`)
@@ -41,6 +41,17 @@ python -m harness.coder reconciled/spec.md
 The coder reads the spec, writes code and tests, and edits existing Python by symbol with
 `ast_edit`. It cannot run code or tests (no shell tool yet). The orchestrator
 (`prompts/orchestrator-agent.md`) is a prompt only; it has no runner yet.
+
+## Knowledge graph (Graphify)
+
+Code discovery uses [Graphify](https://github.com/Graphify-Labs/graphify) (`pip install graphifyy`).
+
+```bash
+# or let the agent call the graphify_build tool
+graphify extract . --code-only
+```
+
+That writes `graphify-out/graph.json`. The `find` tool queries it (query / path / explain / def / callers / …) instead of grepping. Paths under `.graphifyignore` (e.g. `vendor/`) are skipped.
 
 ## Tests
 

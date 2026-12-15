@@ -8,3 +8,5 @@
 product-architect-agent/
 __pycache__/
 .pytest_cache/
+graphify-out/
+

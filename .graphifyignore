@@ -1,0 +1,9 @@
+# Keep the knowledge graph focused on this multi-agent system, not vendored trees.
+vendor/
+node_modules/
+.venv/
+venv/
+__pycache__/
+.pytest_cache/
+.git/
+graphify-out/
