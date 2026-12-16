@@ -31,10 +31,12 @@
         <form id="composer" class="composer">
           <textarea id="input" rows="1" placeholder="Ask the agents to plan or build something…" required></textarea>
           <button type="submit" id="send">Send</button>
-          <button type="button" id="resume" class="secondary" hidden>Resume run</button>
         </form>
-        <p class="hint">Try: “Build a Python greet(name) helper with tests”. If credits run out, use Resume run.</p>
-        <p id="runMeta" class="hint run-meta" hidden></p>
+        <div id="resumeBar" class="resume-bar" hidden>
+          <span id="resumeLabel">Run paused (billing).</span>
+          <button type="button" id="resumeBtn">Resume</button>
+        </div>
+        <p class="hint">Try: “Build a Python greet(name) helper with tests” — watch Orchestrator → Architect → Coder. Runs checkpoint to disk; Resume after credit failures.</p>
       </section>
 
       <aside class="side" aria-label="Live agent activity">

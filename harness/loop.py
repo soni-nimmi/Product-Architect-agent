@@ -1,6 +1,6 @@
 """Minimal agent loop: plan -> act (tools) -> observe -> repeat.
 
-Supports turn checkpoints and resume after billing / process crashes.
+Supports disk turn checkpoints so a billing crash can resume mid-agent.
 """
 
 from __future__ import annotations
@@ -29,18 +29,12 @@ class RunResult:
     status: str = "completed"  # completed | failed | paused_billing
     error_class: str | None = None
 
-    def to_agent_result(self, agent_id: str, artifact_paths: list[str] | None = None) -> AgentResult:
-        status = self.status
-        if status == "completed" and self.stop_reason not in ("end_turn",):
-            if self.stop_reason == "paused_billing":
-                status = "paused_billing"
-            elif self.stop_reason in ("max_turns", "max_tokens", "refusal") or self.stop_reason.startswith(
-                "unexpected:"
-            ):
-                status = "failed"
+    def to_agent_result(
+        self, agent_id: str, artifact_paths: list[str] | None = None
+    ) -> AgentResult:
         return AgentResult(
             agent_id=agent_id,
-            status=status,  # type: ignore[arg-type]
+            status=self.status,  # type: ignore[arg-type]
             stop_reason=self.stop_reason,
             turns=self.turns,
             final_text=self.final_text,
@@ -83,40 +77,34 @@ def run_agent(
     """Run one agent to completion, emitting plan / act / observe events.
 
     When ``checkpoint`` is set, messages are saved after each successful turn.
-    On billing errors the checkpoint is kept and status becomes ``paused_billing``.
-    Pass ``resume=True`` to continue from the saved turn messages.
+    On billing errors the loop returns ``paused_billing`` without losing state.
+    Pass ``resume=True`` to continue from the last saved turn for this agent.
     """
     emit = on_event or (lambda _e: None)
     registry = {t.name: t for t in tools}
     api_tools = [t.to_api() for t in tools]
     tool_names = [t.name for t in tools]
-    sys_hash = system_prompt_hash(system)
-
-    messages: list[dict[str, Any]] = [{"role": "user", "content": user_message}]
+    prompt_hash = system_prompt_hash(system)
     calls: list[tuple[str, bool]] = []
     last_text = ""
     start_turn = 1
 
+    messages: list[dict[str, Any]] = [{"role": "user", "content": user_message}]
     if resume and checkpoint is not None:
         saved = checkpoint.load_turn(agent)
         if saved and saved.get("messages"):
             messages = list(saved["messages"])
-            start_turn = int(saved.get("turn", 0)) + 1
-            calls = [
-                (c["name"], bool(c.get("is_error")))
-                for c in (saved.get("tool_calls") or [])
-            ]
-            if saved.get("status") == "paused_billing":
-                emit({
-                    "type": "resume",
-                    "agent": agent,
-                    "turn": saved.get("turn"),
-                    "detail": "Resuming after billing pause",
-                })
+            start_turn = int(saved.get("turn") or 0) + 1
+            for item in saved.get("tool_calls") or []:
+                calls.append((item["name"], bool(item.get("is_error"))))
+            emit({
+                "type": "phase", "agent": agent, "phase": "plan", "turn": start_turn,
+                "detail": f"Resuming from turn {saved.get('turn')} checkpoint…",
+            })
 
-    emit({"type": "agent_start", "agent": agent, "resumed": bool(resume and start_turn > 1)})
+    emit({"type": "agent_start", "agent": agent})
 
-    def _persist(
+    def _save(
         turn: int,
         *,
         status: str = "in_progress",
@@ -130,7 +118,7 @@ def run_agent(
             turn=turn,
             messages=messages,
             model=model,
-            system_prompt_hash=sys_hash,
+            system_prompt_hash=prompt_hash,
             tool_names=tool_names,
             status=status,
             stop_reason=stop_reason,
@@ -150,23 +138,32 @@ def run_agent(
             )
         except Exception as exc:
             err = classify_exception(exc)
-            reason = "paused_billing" if err == "billing" else f"unexpected:{err}"
-            status = "paused_billing" if err == "billing" else "failed"
-            # Messages are still pre-call; checkpoint last completed turn index.
-            completed = turn - 1
-            _persist(completed, status=status, stop_reason=reason, error_class=err)
+            if err == "billing":
+                # Messages already include prior successful turns; do not mark agent completed.
+                paused_turn = max(turn - 1, start_turn - 1, 0)
+                _save(
+                    paused_turn,
+                    status="paused_billing",
+                    stop_reason="paused_billing",
+                    error_class="billing",
+                )
+                emit({"type": "agent_end", "agent": agent, "stop_reason": "paused_billing"})
+                emit({
+                    "type": "done", "turn": turn, "stop_reason": "paused_billing",
+                    "agent": agent, "error_class": "billing",
+                })
+                return RunResult(
+                    last_text, "paused_billing", paused_turn, calls, messages,
+                    status="paused_billing", error_class="billing",
+                )
+            emit({"type": "agent_end", "agent": agent, "stop_reason": f"error:{err}"})
             emit({
-                "type": "error",
-                "agent": agent,
-                "error_class": err,
-                "message": f"{type(exc).__name__}: {exc}",
-                "status": status,
+                "type": "done", "turn": turn, "stop_reason": f"error:{err}",
+                "agent": agent, "error_class": err,
             })
-            emit({"type": "agent_end", "agent": agent, "stop_reason": reason, "status": status})
-            emit({"type": "done", "turn": turn, "stop_reason": reason, "agent": agent, "status": status})
             return RunResult(
-                last_text, reason, max(0, completed), calls, messages,
-                status=status, error_class=err,
+                last_text, f"error:{err}", turn, calls, messages,
+                status="failed", error_class=err,
             )
 
         messages.append({"role": "assistant", "content": response.content})
@@ -178,23 +175,20 @@ def run_agent(
 
         if stop != "tool_use":
             reason = stop if stop in ("end_turn", "max_tokens", "refusal") else f"unexpected:{stop}"
-            status = "completed" if reason == "end_turn" else "failed"
-            err_class = None
-            if reason == "max_tokens":
-                err_class = "transient"
-            elif reason == "refusal":
-                err_class = "refusal"
-            elif reason != "end_turn":
-                err_class = "unexpected"
             if last_text:
                 emit({"type": "assistant", "agent": agent, "turn": turn, "text": last_text})
-            _persist(turn, status=status, stop_reason=reason, error_class=err_class)
-            emit({"type": "agent_end", "agent": agent, "stop_reason": reason, "status": status})
-            emit({"type": "done", "turn": turn, "stop_reason": reason, "agent": agent, "status": status})
-            return RunResult(
-                last_text, reason, turn, calls, messages,
-                status=status, error_class=err_class,
-            )
+            _save(turn, status="completed", stop_reason=reason)
+            emit({"type": "agent_end", "agent": agent, "stop_reason": reason})
+            emit({"type": "done", "turn": turn, "stop_reason": reason, "agent": agent})
+            status = "completed" if reason == "end_turn" else "failed"
+            err = None
+            if reason == "max_tokens":
+                err = "unexpected"
+            elif reason == "refusal":
+                err = "refusal"
+            elif reason.startswith("unexpected"):
+                err = "unexpected"
+            return RunResult(last_text, reason, turn, calls, messages, status=status, error_class=err)
 
         results: list[dict[str, Any]] = []
         for block in response.content:
@@ -236,12 +230,11 @@ def run_agent(
                 "content": outcome_text, "is_error": is_error,
             })
         messages.append({"role": "user", "content": results})
-        # Checkpoint after a full plan→act→observe cycle, before the next LLM call.
-        _persist(turn, status="in_progress")
+        _save(turn, status="in_progress")
 
-    _persist(max_turns, status="failed", stop_reason="max_turns", error_class="max_turns")
-    emit({"type": "agent_end", "agent": agent, "stop_reason": "max_turns", "status": "failed"})
-    emit({"type": "done", "turn": max_turns, "stop_reason": "max_turns", "agent": agent, "status": "failed"})
+    emit({"type": "agent_end", "agent": agent, "stop_reason": "max_turns"})
+    emit({"type": "done", "turn": max_turns, "stop_reason": "max_turns", "agent": agent})
+    _save(max_turns, status="failed", stop_reason="max_turns", error_class="max_turns")
     return RunResult(
         last_text, "max_turns", max_turns, calls, messages,
         status="failed", error_class="max_turns",

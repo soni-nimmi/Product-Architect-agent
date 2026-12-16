@@ -5,9 +5,8 @@
     python webapp.py
 
 Opens a ChatGPT-style page that streams agent triggers, tools, and the
-plan → act → observe loop over Server-Sent Events.
-
-Supports pause/resume by run_id when a provider billing error stops a run.
+plan → act → observe loop over Server-Sent Events. Supports pause/resume
+by run_id when a provider billing error stops a run.
 """
 
 from __future__ import annotations
@@ -23,7 +22,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from harness.checkpoints import CheckpointStore
+from harness.checkpoints import CheckpointStore, new_run_id
 from harness.llm_client import default_model
 from harness.pipeline import AGENT_ROSTER, run_live_pipeline
 
@@ -39,7 +38,7 @@ class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=8000)
     max_turns: int = Field(default=10, ge=2, le=30)
     max_tokens: int = Field(default=2500, ge=500, le=8000)
-    run_id: str | None = None
+    run_id: str | None = Field(default=None, max_length=64)
 
 
 class ResumeRequest(BaseModel):
@@ -68,12 +67,12 @@ def roster() -> dict:
 
 
 @app.get("/api/runs/{run_id}")
-def get_run(run_id: str) -> dict:
+def run_status(run_id: str) -> dict:
     store = CheckpointStore(_workspace(), run_id)
     stage = store.load_stage()
     if stage is None:
-        raise HTTPException(404, f"Unknown run_id: {run_id}")
-    return stage
+        raise HTTPException(404, f"Unknown run_id={run_id}")
+    return {"run_id": run_id, "stage": stage}
 
 
 def _has_creds() -> bool:
@@ -126,17 +125,18 @@ def chat(req: ChatRequest) -> StreamingResponse:
     ws = _workspace()
     ws.mkdir(parents=True, exist_ok=True)
     os.environ["AGENT_WORKSPACE"] = str(ws)
+    run_id = req.run_id or new_run_id()
 
     def work(put) -> None:
-        put({"type": "user", "text": message})
+        put({"type": "user", "text": message, "run_id": run_id})
         run_live_pipeline(
             message,
             workspace=ws,
             max_turns=req.max_turns,
             max_tokens=req.max_tokens,
-            run_id=req.run_id,
-            resume=False,
             on_event=put,
+            run_id=run_id,
+            resume=False,
         )
 
     return _sse_stream(work)
@@ -153,28 +153,30 @@ def resume(req: ResumeRequest) -> StreamingResponse:
     store = CheckpointStore(ws, req.run_id)
     stage = store.load_stage()
     if stage is None:
-        raise HTTPException(404, f"Unknown run_id: {req.run_id}")
-    if stage.get("status") not in ("paused_billing", "failed", "running"):
-        # Allow resume of paused_billing primarily; also failed for unexpected mid-run kills.
-        if stage.get("status") == "completed":
-            raise HTTPException(409, "Run already completed")
+        raise HTTPException(404, f"No checkpoint for run_id={req.run_id}")
+    if stage.get("status") not in ("paused_billing", "failed", "in_progress"):
+        raise HTTPException(
+            409,
+            f"Run {req.run_id} is not resumable (status={stage.get('status')}).",
+        )
 
     os.environ["AGENT_WORKSPACE"] = str(ws)
-    user_message = stage.get("user_message") or ""
+    message = stage.get("user_message") or ""
 
     def work(put) -> None:
         put({
             "type": "user",
-            "text": f"[resume {req.run_id}] {user_message}".strip(),
+            "text": f"[resume {req.run_id}] {message}".strip(),
+            "run_id": req.run_id,
         })
         run_live_pipeline(
-            user_message,
+            message,
             workspace=ws,
             max_turns=req.max_turns,
             max_tokens=req.max_tokens,
+            on_event=put,
             run_id=req.run_id,
             resume=True,
-            on_event=put,
         )
 
     return _sse_stream(work)

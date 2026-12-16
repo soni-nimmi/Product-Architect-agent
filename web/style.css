@@ -161,12 +161,6 @@ body {
   color: #06241c;
   font-weight: 600;
   cursor: pointer;
-  white-space: nowrap;
-}
-.composer button.secondary {
-  background: transparent;
-  color: var(--text);
-  border: 1px solid var(--line);
 }
 .composer button:disabled {
   opacity: 0.45;
@@ -177,15 +171,32 @@ body {
   color: var(--muted);
   font-size: 0.8rem;
 }
-.run-meta {
-  font-family: var(--mono);
-  font-size: 0.8rem;
+.resume-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0 1rem 0.65rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--warn);
+  background: rgba(212, 160, 23, 0.12);
+  color: var(--text);
+  font-size: 0.9rem;
 }
-.roster li.paused .dot {
+.resume-bar[hidden] { display: none; }
+.resume-bar button {
+  border: 0;
+  border-radius: 0.7rem;
+  padding: 0.45rem 0.9rem;
   background: var(--warn);
+  color: #1a1400;
+  font-weight: 600;
+  cursor: pointer;
 }
-.roster li.paused {
-  color: var(--warn);
+.resume-bar button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .side {

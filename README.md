@@ -19,9 +19,9 @@ Without the submodule, loading the frontend agent's skills fails on purpose (`Sk
 - `architecture.md`: **canonical app architecture** for everything agents generate (Celery+Redis tasks, backend module table, frontend tool rules)
 - `prompts/`: agent system prompts
 - `agent_tools/`: `read_file`, `write_file`, `web_search`, `graphify_build`, `find` (Graphify knowledge graph), `ast_outline`, `ast_edit` (Python), plus `skills.py` (always-on skills)
-- `harness/`: agent loop with turn checkpoints (`loop.py`), stage-machine pipeline, `runners/` (one runner per agent), `contract.py` + `checkpoints.py`
-- `webapp.py` + `web/`: live ChatGPT-style demo UI (plan → act → observe, pause/resume by `run_id`)
-- `docs/temporal-later.md`: Temporal is deferred until these runners are proven
+- `harness/`: agent loop with turn checkpoints (`loop.py`), `contract.py` / `checkpoints.py`, stage-machine pipeline, and `runners/` (one `run_*` per agent)
+- `webapp.py` + `web/`: live ChatGPT-style demo UI (plan → act → observe) with **pause/resume by `run_id`** after billing crashes
+- Temporal is **not** integrated yet; disk checkpoints under `live/runs/<run_id>/` are the pre-Temporal durability layer
 - `agents/<agent>/skills.json`: skills an agent must load on every run
 - `vendor/getdesign/`: design.md skill (git submodule, pinned to a commit on `main`)
 - `PROMPT_LOG.md`, `DECISIONS.md`: every prompt and every decision
@@ -45,10 +45,7 @@ export CODER_MODEL=deepseek/deepseek-v4-pro
 python webapp.py                       # http://127.0.0.1:8765
 ```
 
-Each run gets a `run_id`. Checkpoints live under `live/runs/<run_id>/` in the workspace
-(stage + per-agent turn messages). If the provider returns a billing/credits error, the
-UI shows **Resume run** (`POST /api/resume`) so work continues from the paused agent/turn
-without re-running completed stages. Temporal is **not** wired yet (see `docs/temporal-later.md`).
+If a provider returns 402 / out-of-credits, the UI shows **Resume**. That calls `POST /api/resume` with the same `run_id`, skipping completed agents and continuing mid-turn from `live/runs/<run_id>/`.
 
 ## Running the coder agent
 
@@ -65,8 +62,9 @@ python -m harness.coder reconciled/spec.md
 ```
 
 The coder reads the spec, writes code and tests, and edits existing Python by symbol with
-`ast_edit`. It cannot run code or tests (no shell tool yet). Live pipeline runners also
-exist for orchestrator, product-architect, data-modeling, backend, frontend, and QA.
+`ast_edit`. It cannot run code or tests (no shell tool yet). Every roster agent has a
+runner under `harness/runners/` (`orchestrator`, `product-architect-designer`,
+`data-modeling`, `backend`, `frontend`, `coder`, `qa`).
 
 ## Knowledge graph (Graphify)
 

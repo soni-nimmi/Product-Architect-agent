@@ -286,16 +286,17 @@ A record of every user prompt in this project and what was produced for it. Newe
 ## Prompt 21: Agent recovery readiness (before Temporal)
 
 **User request (verbatim):**
-> agent's case. Oh, sorry, let me. Just, so we ran this and it worked, but one of the problems we faced was the agents crashed when we ran out of balance. What we want to do is use temporal so as to save the state of every agent before crashes so that we can recover from whatever stage we are crashing. But please do not proceed with implementing temporal just yet because this is a multi-agent system. I need you to build a plan and tell me how these different agents need to be implemented first.
+> Agent's case… What we want to do is use temporal so as to save the state of every agent before crashes… But please do not proceed with implementing temporal just yet… build a plan and tell me how these different agents need to be implemented first.
 >
-> (follow-up) Implement the plan as specified… Don't stop until you have completed all the to-dos.
+> (followed by) Implement the plan as specified… Do NOT edit the plan file itself… Don't stop until you have completed all the to-dos.
 
 **Output:**
-- Shared contract: `RunContext`, `AgentResult`, `CheckpointStore`, classified LLM errors (billing/rate_limit/…)
-- `loop.py` turn checkpoints + resume; `pipeline.py` stage machine over `harness/runners/*`
-- Runners: orchestrator, product-architect, data-modeling, backend, frontend, coder, qa + prompts for frontend/qa/data-modeling
-- Live UI: `run_id`, `/api/resume`, Resume button on billing pause
-- Temporal explicitly deferred in `docs/temporal-later.md`
+- Shared contract: `harness/contract.py` (RunContext, AgentResult, classify_exception)
+- Disk checkpoints: `harness/checkpoints.py` under `live/runs/<run_id>/`
+- Loop turn resume + billing pause in `harness/loop.py`
+- Stage-machine pipeline + runners for orchestrator, architect, data-modeling, backend, frontend, coder, qa
+- Live UI `POST /api/resume` + Resume bar on billing pause
+- Temporal explicitly deferred (runners are activity-ready; no Temporal SDK)
 - Suite **71 passed**, 3 skipped
 
 **Status:** Done.

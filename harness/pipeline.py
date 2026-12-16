@@ -1,7 +1,8 @@
-"""Stage-machine multi-agent pipeline with disk checkpoints (pre-Temporal).
+"""Multi-agent stage machine with disk checkpoints (pre-Temporal).
 
-Runs agents as discrete runners. Stage state lives under
-``live/runs/<run_id>/stage.json``; each agent also writes turn checkpoints.
+Runs agents via harness.runners.RUNNERS. Stage state lives under
+live/runs/<run_id>/stage.json so a paused or killed process can resume
+without re-running completed agents.
 """
 
 from __future__ import annotations
@@ -10,33 +11,34 @@ import re
 from pathlib import Path
 from typing import Any, Callable
 
-from .checkpoints import CheckpointStore, new_run_id
-from .contract import AgentResult, RunContext
-from .llm_client import default_client, default_model
-from .runners import RUNNERS, run_named_agent
-from .runners._common import ensure_architecture
+from harness.checkpoints import CheckpointStore, new_run_id
+from harness.contract import AgentResult, RunContext
+from harness.llm_client import default_model
+from harness.runners import RUNNERS  # mutated in tests; same object as runners.RUNNERS
+from harness.runners import run_named_agent
+from harness.runners._common import ensure_architecture
 
 EventFn = Callable[[dict[str, Any]], None]
 
 AGENT_ROSTER = [
     {"id": "orchestrator", "label": "Orchestrator", "role": "Reconcile & route"},
     {"id": "product-architect-designer", "label": "Product Architect", "role": "Brief & UX"},
-    {"id": "data-modeling", "label": "Data Modeling", "role": "SQL & schema"},
+    {"id": "data-modeling", "label": "Data Modeling", "role": "SQL schema"},
     {"id": "backend", "label": "Backend", "role": "APIs & services"},
     {"id": "frontend", "label": "Frontend", "role": "UI & UX"},
     {"id": "coder", "label": "Coder", "role": "Write code"},
     {"id": "qa", "label": "QA", "role": "Tests"},
 ]
 
-# Default order when the orchestrator plan is thin.
-_DEFAULT_CODE_STAGES = [
+KNOWN_STAGE_IDS = (
     "product-architect-designer",
     "data-modeling",
     "backend",
     "frontend",
     "coder",
     "qa",
-]
+)
+
 
 def _wants_code(text: str) -> bool:
     t = text.lower()
@@ -45,7 +47,7 @@ def _wants_code(text: str) -> bool:
     keys = (
         "build", "implement", "write code", "write a function", "create a function",
         "python", "function", "api", "endpoint", "script", "write tests",
-        "hello", "greet", "booking", "app",
+        "hello", "greet",
     )
     return any(k in t for k in keys)
 
@@ -55,45 +57,52 @@ def _emit(on_event: EventFn | None, event: dict[str, Any]) -> None:
         on_event(event)
 
 
-def _parse_plan_agents(workspace: Path) -> list[str]:
+def _agents_from_plan(workspace: Path) -> list[str]:
     plan_path = workspace / "live" / "plan.md"
     if not plan_path.is_file():
         return []
     text = plan_path.read_text(encoding="utf-8").lower()
-    ordered: list[str] = []
-    # Prefer explicit ids in plan bullets.
-    for aid in (
-        "product-architect-designer",
-        "data-modeling",
-        "backend",
-        "frontend",
-        "coder",
-        "qa",
-    ):
-        if aid in text and aid not in ordered:
-            ordered.append(aid)
-    # Fuzzy labels
-    fuzzy = [
-        ("architect", "product-architect-designer"),
-        ("data model", "data-modeling"),
-        ("schema", "data-modeling"),
-        ("backend", "backend"),
-        ("frontend", "frontend"),
-        ("coder", "coder"),
-        ("implement", "coder"),
-        ("qa", "qa"),
-        ("test", "qa"),
-    ]
-    for needle, aid in fuzzy:
-        if needle in text and aid not in ordered:
-            ordered.append(aid)
-    return [a for a in ordered if a in RUNNERS]
+    found: list[str] = []
+    aliases = {
+        "product-architect-designer": (
+            "product-architect-designer", "product architect", "architect",
+        ),
+        "data-modeling": ("data-modeling", "data modeling", "schema"),
+        "backend": ("backend",),
+        "frontend": ("frontend",),
+        "coder": ("coder", "implement", "code"),
+        "qa": ("qa", "quality"),
+    }
+    for agent_id, keys in aliases.items():
+        if any(k in text for k in keys) and agent_id not in found:
+            found.append(agent_id)
+    return found
 
 
-def _default_pending(user_message: str) -> list[str]:
+def _default_follow_on(user_message: str) -> list[str]:
     if _wants_code(user_message):
-        return list(_DEFAULT_CODE_STAGES)
+        return ["product-architect-designer", "coder"]
     return []
+
+
+def _save_stage(
+    store: CheckpointStore,
+    *,
+    user_message: str,
+    completed: list[str],
+    pending: list[str],
+    current_agent: str | None,
+    status: str,
+    summary: str = "",
+) -> None:
+    store.save_stage({
+        "user_message": user_message,
+        "completed_agents": list(completed),
+        "pending_agents": list(pending),
+        "current_agent": current_agent,
+        "status": status,
+        "summary": summary,
+    })
 
 
 def run_live_pipeline(
@@ -108,154 +117,168 @@ def run_live_pipeline(
     run_id: str | None = None,
     resume: bool = False,
 ) -> dict[str, Any]:
-    """Execute the agent stage machine; returns a summary for the chat bubble."""
+    """Execute the agent stage machine; returns a summary dict for the UI."""
     workspace = Path(workspace)
     workspace.mkdir(parents=True, exist_ok=True)
     ensure_architecture(workspace)
 
-    api = client or default_client()
+    run_id = run_id or new_run_id()
+    store = CheckpointStore(workspace, run_id)
     model_name = model or default_model()
-    rid = run_id or new_run_id()
-    store = CheckpointStore(workspace, rid)
+    # client may be a stub in tests; only build a real one when runners need it
+    api = client
+
+    _emit(on_event, {
+        "type": "session",
+        "roster": AGENT_ROSTER,
+        "model": model_name,
+        "workspace": str(workspace),
+        "run_id": run_id,
+        "resume": resume,
+    })
 
     completed: list[str] = []
     pending: list[str] = []
+    current_agent: str | None = None
     results: dict[str, AgentResult] = {}
     final_bits: list[str] = []
+    message = user_message
 
     if resume:
         stage = store.load_stage()
         if stage is None:
-            raise ValueError(f"No stage checkpoint for run_id={rid}")
-        user_message = stage.get("user_message") or user_message
+            _emit(on_event, {
+                "type": "error",
+                "message": f"No stage checkpoint for run_id={run_id}",
+            })
+            return {
+                "summary": f"No stage checkpoint for run_id={run_id}",
+                "status": "failed",
+                "run_id": run_id,
+                "agents": {},
+            }
+        message = stage.get("user_message") or user_message
         completed = list(stage.get("completed_agents") or [])
         pending = list(stage.get("pending_agents") or [])
-        # Re-queue the agent that paused on billing.
-        paused = stage.get("current_agent")
-        if paused and paused not in pending and paused not in completed:
-            pending = [paused] + pending
-        _emit(on_event, {
-            "type": "session",
-            "roster": AGENT_ROSTER,
-            "model": model_name,
-            "workspace": str(workspace),
-            "run_id": rid,
-            "resumed": True,
-        })
+        current_agent = stage.get("current_agent")
+        if current_agent and current_agent not in pending:
+            pending = [current_agent, *[p for p in pending if p != current_agent]]
     else:
-        _emit(on_event, {
-            "type": "session",
-            "roster": AGENT_ROSTER,
-            "model": model_name,
-            "workspace": str(workspace),
-            "run_id": rid,
-            "resumed": False,
-        })
-        store.save_stage({
-            "status": "running",
-            "user_message": user_message,
-            "completed_agents": [],
-            "pending_agents": ["orchestrator"],
-            "current_agent": "orchestrator",
-            "handoff_paths": [],
-        })
         pending = ["orchestrator"]
-
-    def save_stage(*, status: str, current: str | None = None) -> None:
-        store.save_stage({
-            "status": status,
-            "user_message": user_message,
-            "completed_agents": list(completed),
-            "pending_agents": list(pending),
-            "current_agent": current,
-            "handoff_paths": [
-                "live/plan.md",
-                "live/prd.md",
-                "reconciled/spec.md",
-            ],
-            "agents": {k: v.to_dict() for k, v in results.items()},
-        })
-
-    def run_one(agent_id: str) -> AgentResult:
-        turn = store.load_turn(agent_id) or {}
-        ctx = RunContext(
-            run_id=rid,
-            workspace=workspace,
-            agent_id=agent_id,
-            user_message=user_message,
-            model=model_name,
-            max_turns=max_turns,
-            max_tokens=max_tokens,
-            # Only resume an agent that actually paused; never replay completed agents.
-            resume=turn.get("status") == "paused_billing",
+        _save_stage(
+            store,
+            user_message=message,
+            completed=completed,
+            pending=pending,
+            current_agent=None,
+            status="in_progress",
         )
-        save_stage(status="running", current=agent_id)
-        return run_named_agent(agent_id, ctx, client=api, on_event=on_event)
-
-    def handle_result(agent_id: str, result: AgentResult) -> dict[str, Any] | None:
-        """Return early pipeline summary if paused/failed; else None to continue."""
-        results[agent_id] = result
-        if result.final_text:
-            final_bits.append(result.final_text)
-        if result.status == "paused_billing":
-            if agent_id not in pending:
-                pending.insert(0, agent_id)
-            save_stage(status="paused_billing", current=agent_id)
-            _emit(on_event, {
-                "type": "pipeline_paused",
-                "run_id": rid,
-                "agent": agent_id,
-                "reason": "billing",
-                "summary": (
-                    f"Paused on {agent_id}: provider billing/credits. "
-                    f"Resume run_id={rid} after topping up."
-                ),
-            })
-            return _summary(rid, final_bits, results, status="paused_billing")
-        if result.status != "completed":
-            save_stage(status="failed", current=agent_id)
-            _emit(on_event, {
-                "type": "pipeline_done",
-                "run_id": rid,
-                "agents": sorted(results),
-                "summary": result.final_text or result.stop_reason,
-                "status": "failed",
-            })
-            return _summary(rid, final_bits, results, status="failed")
-        completed.append(agent_id)
-        save_stage(status="running", current=None)
-        return None
-
-    # ---- orchestrator first when not yet completed ----
-    if "orchestrator" not in completed:
-        if "orchestrator" in pending:
-            pending = [p for p in pending if p != "orchestrator"]
-        early = handle_result("orchestrator", run_one("orchestrator"))
-        if early is not None:
-            return early
-        if not pending:
-            pending = _parse_plan_agents(workspace) or _default_pending(user_message)
-        pending = [p for p in pending if p not in completed]
-        save_stage(status="running", current=None)
-
-    if not pending and "orchestrator" in completed:
-        pending = _parse_plan_agents(workspace) or _default_pending(user_message)
-        pending = [p for p in pending if p not in completed]
 
     while pending:
         agent_id = pending.pop(0)
-        if agent_id in completed:
-            continue
-        if agent_id not in RUNNERS:
+        current_agent = agent_id
+        # Only the first agent in a resumed pipeline invocation continues mid-turn.
+        resume_agent = bool(resume)
+        resume = False
+        _save_stage(
+            store,
+            user_message=message,
+            completed=completed,
+            pending=pending,
+            current_agent=current_agent,
+            status="in_progress",
+        )
+
+        ctx = RunContext(
+            run_id=run_id,
+            workspace=workspace,
+            agent_id=agent_id,
+            user_message=message,
+            model=model_name,
+            max_turns=max_turns,
+            max_tokens=max_tokens,
+            resume=resume_agent,
+        )
+
+        result = run_named_agent(agent_id, ctx, client=api, on_event=on_event)
+        results[agent_id] = result
+        if result.final_text:
+            final_bits.append(result.final_text)
+
+        if result.status == "paused_billing":
+            _save_stage(
+                store,
+                user_message=message,
+                completed=completed,
+                pending=pending,
+                current_agent=agent_id,
+                status="paused_billing",
+                summary=result.final_text,
+            )
             _emit(on_event, {
-                "type": "agent_idle",
+                "type": "pipeline_paused",
+                "run_id": run_id,
                 "agent": agent_id,
-                "reason": f"No runner for '{agent_id}'",
+                "reason": "billing",
+                "message": (
+                    "Paused: provider billing/credits exhausted. "
+                    "Add credits, then Resume with this run_id."
+                ),
             })
-            continue
-        early = handle_result(agent_id, run_one(agent_id))
-        if early is not None:
-            return early
+            return {
+                "summary": result.final_text or "Paused for billing.",
+                "status": "paused_billing",
+                "run_id": run_id,
+                "agents": {
+                    k: {"stop_reason": v.stop_reason, "turns": v.turns,
+                        "status": v.status, "tools": len(v.tool_calls)}
+                    for k, v in results.items()
+                },
+            }
+
+        if result.status != "completed":
+            _save_stage(
+                store,
+                user_message=message,
+                completed=completed,
+                pending=pending,
+                current_agent=agent_id,
+                status="failed",
+                summary=result.final_text,
+            )
+            _emit(on_event, {
+                "type": "pipeline_done",
+                "run_id": run_id,
+                "agents": sorted(results),
+                "status": "failed",
+                "summary": (result.final_text or result.stop_reason)[:4000],
+            })
+            return {
+                "summary": result.final_text or f"Agent {agent_id} failed: {result.stop_reason}",
+                "status": "failed",
+                "run_id": run_id,
+                "agents": {
+                    k: {"stop_reason": v.stop_reason, "turns": v.turns,
+                        "status": v.status, "tools": len(v.tool_calls)}
+                    for k, v in results.items()
+                },
+            }
+
+        completed.append(agent_id)
+        if agent_id == "orchestrator":
+            follow = _agents_from_plan(workspace) or _default_follow_on(message)
+            for nxt in follow:
+                if nxt not in completed and nxt not in pending and nxt in RUNNERS:
+                    pending.append(nxt)
+
+        _save_stage(
+            store,
+            user_message=message,
+            completed=completed,
+            pending=pending,
+            current_agent=None,
+            status="in_progress" if pending else "completed",
+        )
 
     triggered = set(results) | set(completed)
     for entry in AGENT_ROSTER:
@@ -269,37 +292,29 @@ def run_live_pipeline(
     summary = "\n\n---\n\n".join(b for b in final_bits if b.strip()) or (
         "Agents finished without a final text reply. Check the live timeline."
     )
-    save_stage(status="completed", current=None)
+    _save_stage(
+        store,
+        user_message=message,
+        completed=completed,
+        pending=[],
+        current_agent=None,
+        status="completed",
+        summary=summary[:2000],
+    )
     _emit(on_event, {
         "type": "pipeline_done",
-        "run_id": rid,
-        "agents": sorted(triggered),
-        "summary": summary[:4000],
-        "status": "completed",
-    })
-    return _summary(rid, final_bits, results, status="completed")
-
-
-def _summary(
-    run_id: str,
-    final_bits: list[str],
-    results: dict[str, AgentResult],
-    *,
-    status: str,
-) -> dict[str, Any]:
-    summary = "\n\n---\n\n".join(b for b in final_bits if b.strip()) or status
-    return {
         "run_id": run_id,
-        "status": status,
+        "agents": sorted(triggered),
+        "status": "completed",
+        "summary": summary[:4000],
+    })
+    return {
         "summary": summary,
+        "status": "completed",
+        "run_id": run_id,
         "agents": {
-            k: {
-                "status": v.status,
-                "stop_reason": v.stop_reason,
-                "turns": v.turns,
-                "tools": len(v.tool_calls),
-                "error_class": v.error_class,
-            }
+            k: {"stop_reason": v.stop_reason, "turns": v.turns,
+                "status": v.status, "tools": len(v.tool_calls)}
             for k, v in results.items()
         },
     }

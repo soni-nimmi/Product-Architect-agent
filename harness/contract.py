@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
-AgentStatus = Literal["completed", "failed", "paused_billing"]
+AgentStatus = Literal["completed", "failed", "paused_billing", "in_progress"]
 ErrorClass = Literal[
     "billing",
     "rate_limit",
@@ -28,18 +28,13 @@ class RunContext:
     run_id: str
     workspace: Path
     agent_id: str
-    user_message: str = ""
+    user_message: str
     model: str | None = None
     max_turns: int = 40
     max_tokens: int = 8192
     resume: bool = False
-    # Extra paths the agent should read (specs, PRDs, handoffs).
     input_paths: list[str] = field(default_factory=list)
-    # Extra metadata (routing hints, etc.).
     meta: dict[str, Any] = field(default_factory=dict)
-
-    def runs_dir(self) -> Path:
-        return self.workspace / "live" / "runs" / self.run_id
 
 
 @dataclass
@@ -56,18 +51,6 @@ class AgentResult:
     tool_calls: list[tuple[str, bool]] = field(default_factory=list)
     messages: list[dict[str, Any]] = field(default_factory=list)
 
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "agent_id": self.agent_id,
-            "status": self.status,
-            "stop_reason": self.stop_reason,
-            "turns": self.turns,
-            "final_text": self.final_text,
-            "error_class": self.error_class,
-            "artifact_paths": list(self.artifact_paths),
-            "tool_calls": [{"name": n, "is_error": e} for n, e in self.tool_calls],
-        }
-
 
 def system_prompt_hash(system: str) -> str:
     return hashlib.sha256(system.encode("utf-8")).hexdigest()[:16]
@@ -76,22 +59,29 @@ def system_prompt_hash(system: str) -> str:
 def content_block_to_dict(block: Any) -> dict[str, Any]:
     if isinstance(block, dict):
         return dict(block)
-    kind = getattr(block, "type", None) or (block.get("type") if hasattr(block, "get") else None)
-    if kind == "text":
+    if hasattr(block, "model_dump"):
+        try:
+            return block.model_dump()
+        except Exception:
+            pass
+    t = getattr(block, "type", None) or "unknown"
+    if t == "text":
         return {"type": "text", "text": getattr(block, "text", "") or ""}
-    if kind == "tool_use":
+    if t == "tool_use":
         return {
             "type": "tool_use",
-            "id": getattr(block, "id", None),
-            "name": getattr(block, "name", None),
+            "id": getattr(block, "id", ""),
+            "name": getattr(block, "name", ""),
             "input": getattr(block, "input", None) or {},
         }
-    # Best-effort for unknown SDK blocks.
-    data: dict[str, Any] = {"type": kind or "unknown"}
-    for attr in ("text", "id", "name", "input", "content"):
-        if hasattr(block, attr):
-            data[attr] = getattr(block, attr)
-    return data
+    if t == "tool_result":
+        return {
+            "type": "tool_result",
+            "tool_use_id": getattr(block, "tool_use_id", ""),
+            "content": getattr(block, "content", ""),
+            "is_error": bool(getattr(block, "is_error", False)),
+        }
+    return {"type": str(t), "repr": repr(block)}
 
 
 def content_to_json(content: Any) -> Any:
@@ -99,40 +89,48 @@ def content_to_json(content: Any) -> Any:
         return content
     if isinstance(content, list):
         return [content_block_to_dict(b) for b in content]
-    return content
+    return content_block_to_dict(content)
 
 
 def messages_to_json(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for msg in messages:
         out.append({
-            "role": msg.get("role"),
+            "role": msg.get("role", "user"),
             "content": content_to_json(msg.get("content")),
         })
     return out
 
 
+_BILLING_RE = re.compile(
+    r"\b(402|credit|balance|billing|payment required)\b",
+    re.I,
+)
+
+
 def classify_exception(exc: BaseException) -> ErrorClass:
     """Map provider / transport errors to a stable error_class."""
-    text = f"{type(exc).__name__}: {exc}".lower()
-    status = getattr(exc, "status_code", None)
-    if status is None:
-        body = getattr(exc, "body", None) or getattr(exc, "response", None)
-        status = getattr(body, "status_code", None)
+    parts = [str(exc)]
+    for attr in ("status_code", "body", "message"):
+        val = getattr(exc, attr, None)
+        if val is not None:
+            parts.append(str(val))
+    resp = getattr(exc, "response", None)
+    if resp is not None:
+        parts.append(str(getattr(resp, "status_code", "")))
+        parts.append(str(getattr(resp, "text", "") or getattr(resp, "content", ""))[:500])
+    blob = " : ".join(parts).lower()
 
-    if status == 402 or "402" in text or "credit" in text or "balance" in text or "billing" in text:
+    if "402" in blob or _BILLING_RE.search(blob):
         return "billing"
-    if status == 429 or "rate limit" in text or "rate_limit" in text or "too many requests" in text:
+    if "rate limit" in blob or "too many requests" in blob or "429" in blob:
         return "rate_limit"
-    if status in (408, 500, 502, 503, 504) or "timeout" in text or "temporarily" in text:
+    if "timeout" in blob or "temporarily" in blob or "503" in blob or "502" in blob:
         return "transient"
-    if "validation" in text or isinstance(exc, (ValueError, TypeError)):
+    if "validation" in blob or "invalid" in blob:
         return "validation"
     return "unexpected"
 
 
-_BILLING_RE = re.compile(r"\b(402|credit|balance|billing|payment required)\b", re.I)
-
-
 def is_billing_error(exc: BaseException) -> bool:
-    return classify_exception(exc) == "billing" or bool(_BILLING_RE.search(str(exc)))
+    return classify_exception(exc) == "billing"

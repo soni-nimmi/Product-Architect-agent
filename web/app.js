@@ -5,10 +5,11 @@ const phaseDetail = document.getElementById("phaseDetail");
 const input = document.getElementById("input");
 const form = document.getElementById("composer");
 const sendBtn = document.getElementById("send");
-const resumeBtn = document.getElementById("resume");
-const runMeta = document.getElementById("runMeta");
 const modelPill = document.getElementById("modelPill");
 const readyPill = document.getElementById("readyPill");
+const resumeBar = document.getElementById("resumeBar");
+const resumeLabel = document.getElementById("resumeLabel");
+const resumeBtn = document.getElementById("resumeBtn");
 
 const agentState = new Map();
 let busy = false;
@@ -75,22 +76,8 @@ function setAgent(id, state) {
   agentState.set(id, state);
   const li = rosterEl.querySelector(`[data-agent="${id}"]`);
   if (!li) return;
-  li.classList.remove("active", "done", "idle", "paused");
+  li.classList.remove("active", "done", "idle");
   li.classList.add(state);
-}
-
-function showRunMeta(runId, extra = "") {
-  if (!runId) {
-    runMeta.hidden = true;
-    return;
-  }
-  lastRunId = runId;
-  runMeta.hidden = false;
-  runMeta.textContent = `run_id: ${runId}${extra ? " · " + extra : ""}`;
-}
-
-function setResumeVisible(visible) {
-  resumeBtn.hidden = !visible;
 }
 
 function formatToolInput(input) {
@@ -102,6 +89,16 @@ function formatToolInput(input) {
   } catch {
     return "";
   }
+}
+
+function showResume(runId, detail) {
+  lastRunId = runId;
+  resumeLabel.textContent = detail || `Run ${runId} paused (billing). Add credits, then Resume.`;
+  resumeBar.hidden = false;
+}
+
+function hideResume() {
+  resumeBar.hidden = true;
 }
 
 async function boot() {
@@ -120,29 +117,29 @@ async function boot() {
 
 function handleEvent(ev) {
   const t = ev.type;
+  if (ev.run_id) lastRunId = ev.run_id;
   if (t === "session") {
     if (ev.roster) renderRoster(ev.roster);
     if (ev.model) modelPill.textContent = ev.model;
-    if (ev.run_id) showRunMeta(ev.run_id, ev.resumed ? "resumed" : "started");
-    pushTimeline("session", null, `model ${ev.model} · run ${ev.run_id || "?"}`, "agent");
+    pushTimeline(
+      "session",
+      null,
+      `model ${ev.model}${ev.run_id ? ` · run ${ev.run_id}` : ""}${ev.resume ? " · resume" : ""}`,
+      "agent"
+    );
     return;
   }
   if (t === "user") {
     addMessage("user", ev.text);
     return;
   }
-  if (t === "resume") {
-    pushTimeline("resume", ev.agent, ev.detail || "resuming", "agent");
-    return;
-  }
   if (t === "agent_start") {
     setAgent(ev.agent, "active");
-    pushTimeline("agent", ev.agent, ev.resumed ? "resumed" : "started", "agent");
+    pushTimeline("agent", ev.agent, "started", "agent");
     return;
   }
   if (t === "agent_end") {
-    const paused = ev.status === "paused_billing" || ev.stop_reason === "paused_billing";
-    setAgent(ev.agent, paused ? "paused" : "done");
+    setAgent(ev.agent, ev.stop_reason === "paused_billing" ? "active" : "done");
     pushTimeline("agent", ev.agent, `ended (${ev.stop_reason})`, "agent");
     return;
   }
@@ -177,41 +174,50 @@ function handleEvent(ev) {
     return;
   }
   if (t === "pipeline_paused") {
-    if (ev.run_id) showRunMeta(ev.run_id, "paused — billing");
-    setResumeVisible(true);
-    addMessage(
-      "error",
-      ev.summary || "Paused for billing/credits. Top up, then click Resume run.",
-      "paused",
-    );
-    phaseDetail.textContent = `Paused · run_id ${ev.run_id}`;
+    showResume(ev.run_id || lastRunId, ev.message);
+    phaseDetail.textContent = `Paused · run ${ev.run_id || lastRunId || "?"} · ${ev.reason || "billing"}`;
+    addMessage("error", ev.message || "Paused for billing. Use Resume after adding credits.", "pipeline");
     setPhases(null);
     return;
   }
   if (t === "pipeline_done") {
-    if (ev.run_id) showRunMeta(ev.run_id, ev.status || "done");
-    if (ev.status === "paused_billing") {
-      setResumeVisible(true);
-    } else {
-      setResumeVisible(false);
-    }
+    hideResume();
     if (ev.summary) addMessage("assistant", ev.summary, "pipeline");
     phaseDetail.textContent = `Done · agents: ${(ev.agents || []).join(", ") || "none"}`;
     setPhases(null);
     return;
   }
   if (t === "error") {
-    if (ev.error_class === "billing" || ev.status === "paused_billing") {
-      setResumeVisible(true);
-      if (lastRunId) showRunMeta(lastRunId, "paused — billing");
-    }
     addMessage("error", ev.message, "error");
     phaseDetail.textContent = "Run failed";
     return;
   }
 }
 
-async function readSSE(res) {
+async function streamEndpoint(url, body) {
+  busy = true;
+  sendBtn.disabled = true;
+  resumeBtn.disabled = true;
+  input.disabled = true;
+  timelineEl.innerHTML = "";
+  setPhases(null);
+  phaseDetail.textContent = body.resume ? "Resuming pipeline…" : "Starting pipeline…";
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    addMessage("error", err.detail || "Request failed", "error");
+    busy = false;
+    sendBtn.disabled = false;
+    resumeBtn.disabled = false;
+    input.disabled = false;
+    return;
+  }
+
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
@@ -231,73 +237,31 @@ async function readSSE(res) {
       }
     }
   }
-}
-
-async function runChat(message) {
-  busy = true;
-  sendBtn.disabled = true;
-  resumeBtn.disabled = true;
-  input.disabled = true;
-  setResumeVisible(false);
-  timelineEl.innerHTML = "";
-  setPhases(null);
-  phaseDetail.textContent = "Starting pipeline…";
-
-  const res = await fetch("/api/chat", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message, max_turns: 10, max_tokens: 2500 }),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }));
-    addMessage("error", err.detail || "Request failed", "error");
-    busy = false;
-    sendBtn.disabled = false;
-    resumeBtn.disabled = false;
-    input.disabled = false;
-    return;
-  }
-
-  await readSSE(res);
 
   busy = false;
   sendBtn.disabled = false;
   resumeBtn.disabled = false;
   input.disabled = false;
   input.focus();
+}
+
+async function runChat(message) {
+  hideResume();
+  await streamEndpoint("/api/chat", {
+    message,
+    max_turns: 10,
+    max_tokens: 2500,
+  });
 }
 
 async function runResume() {
   if (!lastRunId || busy) return;
-  busy = true;
-  sendBtn.disabled = true;
-  resumeBtn.disabled = true;
-  input.disabled = true;
-  phaseDetail.textContent = `Resuming ${lastRunId}…`;
-
-  const res = await fetch("/api/resume", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ run_id: lastRunId, max_turns: 10, max_tokens: 2500 }),
+  await streamEndpoint("/api/resume", {
+    run_id: lastRunId,
+    max_turns: 10,
+    max_tokens: 2500,
+    resume: true,
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }));
-    addMessage("error", err.detail || "Resume failed", "error");
-    busy = false;
-    sendBtn.disabled = false;
-    resumeBtn.disabled = false;
-    input.disabled = false;
-    setResumeVisible(true);
-    return;
-  }
-
-  await readSSE(res);
-
-  busy = false;
-  sendBtn.disabled = false;
-  resumeBtn.disabled = false;
-  input.disabled = false;
-  input.focus();
 }
 
 form.addEventListener("submit", (e) => {
