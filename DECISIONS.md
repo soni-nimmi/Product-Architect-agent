@@ -121,3 +121,4 @@ Every decision made while building this project, with the reason. Newest entries
 | D-115 | CheckpointStore rejects run/agent ids with path characters and resolves under `live/runs/` / `turns/`. | Closes the CWE-22 finding; web UI still requires 4–64 chars, store allows 1–64 for tests/CLI. | 31 |
 | D-116 | Scoped write allow-list checks `realpath` of each allowed entry, not a string prefix. | Closes case-only bypass on case-insensitive volumes without allowing a differently cased sibling folder on case-sensitive ones. | 31 |
 | D-117 | Remove `OPENROUTER_SSL_VERIFY=0` / `verify=False`. | The scan finding: disabling TLS lets a MITM take the API key. Install a trusted CA instead. | 31 |
+| D-118 | Point "coding agent hosted" at the local Agent Live UI (`127.0.0.1:8765`), not a cloud URL. | Phase 6 runs on this machine; no public host was set up. | 32 |

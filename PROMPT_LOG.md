@@ -481,3 +481,17 @@ Reference 21: Phase 4 of the Temporal plan
 - `tests/test_security_bypass.py`. Suite **187 passed**
 
 **Status:** Done. `missing_auth` on the web API was left alone (not a path/TLS bypass).
+
+## Prompt 32: Start phase 6 — where is the coding agent hosted?
+
+**User request (verbatim):**
+> Start phase 6
+> where is it hosted? show it in the browser tab
+>
+> no i mean the coding agent
+
+**Output:**
+- Coding agent live UI was already running; opened in the browser
+- Host: `http://127.0.0.1:8765/` (Agent Live). Temporal UI: `http://localhost:8088/`. Worker on `localhost:7233`.
+
+**Status:** Done.
