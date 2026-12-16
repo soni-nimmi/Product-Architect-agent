@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 from pathlib import Path
 from typing import Any
@@ -68,12 +69,17 @@ async def resume_pipeline_workflow(run_id: str) -> WorkflowHandle:
     return handle
 
 
-async def query_pipeline_snapshot(run_id: str) -> dict[str, Any]:
+async def query_pipeline_snapshot(run_id: str, timeout: float = 5.0) -> dict[str, Any]:
     from harness.temporal.workflow import RunWorkflow
 
     client = await connect_client()
     handle = client.get_workflow_handle(run_id)
-    return await handle.query(RunWorkflow.snapshot)
+    try:
+        # A query needs a live worker. Without one it waits until the RPC deadline.
+        return await asyncio.wait_for(handle.query(RunWorkflow.snapshot), timeout=timeout)
+    except asyncio.TimeoutError as exc:
+        raise RuntimeError("No worker answered. Start the worker to see live status.") from exc
+
 
 
 async def signal_run(run_id: str, signal: str, *args: str) -> WorkflowHandle:

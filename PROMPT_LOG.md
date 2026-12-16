@@ -466,3 +466,18 @@ Reference 21: Phase 4 of the Temporal plan
 - Did not change product code or add the MCP to `~/.cursor/mcp.json` (ran over HTTP for this scan only)
 
 **Status:** Done. Findings reported; no fixes applied unless asked.
+
+## Prompt 31: Fix the case bypass
+
+**User request (verbatim):**
+> Fix the case bypass
+
+**Output:**
+- `harness/checkpoints.py`: validate `run_id` / `agent_id` (no path separators); resolve under `live/runs/` and `turns/` so `../` cannot escape
+- `agent_tools/workspace.py`: confine with `os.path.realpath` so case-only spellings on case-insensitive volumes cannot slip past
+- `agent_tools/write_file.py`: scoped allow-list matches the realpath of each allowed entry (closes PRDS vs prds without opening a differently cased sibling on case-sensitive FS)
+- `harness/llm_client.py`: removed the `OPENROUTER_SSL_VERIFY=0` TLS-disable escape hatch
+- Restored the missing worker-query timeout and model-error event emit that had not landed
+- `tests/test_security_bypass.py`. Suite **187 passed**
+
+**Status:** Done. `missing_auth` on the web API was left alone (not a path/TLS bypass).

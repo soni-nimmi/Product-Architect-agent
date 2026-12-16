@@ -50,7 +50,7 @@ If a provider returns 402 / out-of-credits, the UI shows **Resume**. That calls 
 ## Running the coder agent
 
 ```bash
-export ANTHROPIC_API_KEY=...              # or OPENROUTER_API_KEY (+ optional OPENROUTER_SSL_VERIFY=0)
+export ANTHROPIC_API_KEY=...              # or OPENROUTER_API_KEY
 export AGENT_WORKSPACE=/path/to/project   # the only folder the agent can read or write
 # OpenRouter (default when ANTHROPIC_API_KEY is unset):
 # export OPENROUTER_API_KEY=...

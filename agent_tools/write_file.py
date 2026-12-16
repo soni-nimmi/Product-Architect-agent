@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+
 from .base import Tool, ToolError, require_str
 from .workspace import resolve_in_workspace, workspace_root
 
@@ -110,8 +111,20 @@ def make_scoped_write_file(allowed: tuple[str, ...]) -> Tool:
     def handler(tool_input: dict[str, Any]) -> str:
         raw_path = require_str(tool_input, "path")
         resolved = resolve_in_workspace(raw_path)
-        rel = resolved.relative_to(workspace_root()).as_posix()
-        ok = any(rel.startswith(a) if a.endswith("/") else rel == a for a in allowed)
+        # Match against the realpath of each allowed entry. That closes a
+        # case-only bypass on case-insensitive volumes (PRDS vs prds) without
+        # letting a differently cased sibling folder through on case-sensitive ones.
+        root = Path(os.path.realpath(workspace_root()))
+        ok = False
+        for a in allowed:
+            target = Path(os.path.realpath(root / a.rstrip("/")))
+            if a.endswith("/"):
+                if resolved == target or resolved.is_relative_to(target):
+                    ok = True
+                    break
+            elif resolved == target:
+                ok = True
+                break
         if not ok:
             raise ToolError(
                 f"You may not write '{raw_path}'. This agent writes PRDs only. "

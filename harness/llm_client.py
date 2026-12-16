@@ -22,17 +22,12 @@ def default_client() -> Any:
 
     openrouter_key = os.environ.get("OPENROUTER_API_KEY")
     if openrouter_key:
-        kwargs: dict[str, Any] = {
-            "api_key": openrouter_key,
-            "base_url": os.environ.get("OPENROUTER_BASE_URL", OPENROUTER_BASE_URL),
-        }
-        if os.environ.get("OPENROUTER_SSL_VERIFY", "1").strip() in ("0", "false", "False"):
-            try:
-                import httpx2 as httpx_mod
-            except ImportError:
-                import httpx as httpx_mod
-            kwargs["http_client"] = httpx_mod.Client(verify=False)
-        return anthropic.Anthropic(**kwargs)
+        # Always verify TLS. The old env-based SSL-disable escape hatch was
+        # removed: it let a network attacker MITM the API key and model traffic.
+        return anthropic.Anthropic(
+            api_key=openrouter_key,
+            base_url=os.environ.get("OPENROUTER_BASE_URL", OPENROUTER_BASE_URL),
+        )
 
     raise RuntimeError(
         "Set ANTHROPIC_API_KEY, or OPENROUTER_API_KEY for the Anthropic-compatible OpenRouter API."

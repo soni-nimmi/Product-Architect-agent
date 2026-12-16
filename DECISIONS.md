@@ -118,3 +118,6 @@ Every decision made while building this project, with the reason. Newest entries
 | D-112 | A failed model call emits an `error` event with the message. | The panel only said `error:unexpected`; the real cause (a 404 for a removed model) was hidden. | 29 |
 | D-113 | Run the mgraph vulnerability scanner over HTTP (`get_review_plan` + `submit_findings`) instead of adding it to Cursor MCP config for this one scan. | TLS now verifies; sampling is unavailable here; HTTP is enough to finish the review. | 30 |
 | D-114 | Do not fix scanner findings in the same turn as the scan. | The user asked to run the scan, not to remediate. | 30 |
+| D-115 | CheckpointStore rejects run/agent ids with path characters and resolves under `live/runs/` / `turns/`. | Closes the CWE-22 finding; web UI still requires 4–64 chars, store allows 1–64 for tests/CLI. | 31 |
+| D-116 | Scoped write allow-list checks `realpath` of each allowed entry, not a string prefix. | Closes case-only bypass on case-insensitive volumes without allowing a differently cased sibling folder on case-sensitive ones. | 31 |
+| D-117 | Remove `OPENROUTER_SSL_VERIFY=0` / `verify=False`. | The scan finding: disabling TLS lets a MITM take the API key. Install a trusted CA instead. | 31 |

@@ -257,6 +257,10 @@ def apply_model_turn(state: AgentState, result: ModelResult, env: StepEnv) -> No
             return
         state.status, state.stop_reason, state.error_class = FAILED, f"error:{err}", err
         # No save: the last good turn checkpoint stays, so a retry can continue from it.
+        emit({
+            "type": "error", "agent": agent,
+            "message": f"{type(result.error).__name__}: {result.error}"[:500],
+        })
         emit({"type": "agent_end", "agent": agent, "stop_reason": f"error:{err}"})
         emit({
             "type": "done", "turn": turn, "stop_reason": f"error:{err}",

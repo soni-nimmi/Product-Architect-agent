@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
 import uuid
 from pathlib import Path
@@ -11,9 +12,31 @@ from typing import Any
 
 from .contract import messages_to_json
 
+# Folder-safe id: letters, digits, '_' and '-'. No dots or separators, so '../' cannot pass.
+# The web UI still requires 4–64 chars; the store allows 1–64 for short test / CLI ids.
+RUN_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+# Agent ids become turn filenames; no separators, dots, or parent segments.
+AGENT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
 
 def new_run_id() -> str:
     return uuid.uuid4().hex[:12]
+
+
+def _require_run_id(run_id: str) -> str:
+    if not RUN_ID_RE.match(run_id or ""):
+        raise ValueError(
+            "Invalid run_id (use 1-64 letters, digits, '-' or '_'; no path separators)."
+        )
+    return run_id
+
+
+def _require_agent_id(agent_id: str) -> str:
+    if not AGENT_ID_RE.match(agent_id or ""):
+        raise ValueError(
+            "Invalid agent_id (use 1-64 letters, digits, '-' or '_'; no path separators)."
+        )
+    return agent_id
 
 
 class CheckpointStore:
@@ -21,8 +44,12 @@ class CheckpointStore:
 
     def __init__(self, workspace: Path, run_id: str):
         self.workspace = Path(workspace)
-        self.run_id = run_id
-        self.root = self.workspace / "live" / "runs" / run_id
+        self.run_id = _require_run_id(run_id)
+        runs_root = (self.workspace / "live" / "runs").resolve()
+        self.root = (runs_root / self.run_id).resolve()
+        # Reject any join that escapes live/runs/ (defence if the regex ever changes).
+        if self.root != runs_root and not self.root.is_relative_to(runs_root):
+            raise ValueError(f"run_id escapes live/runs/: {run_id!r}")
         self.root.mkdir(parents=True, exist_ok=True)
         self.stage_path = self.root / "stage.json"
         self.turns_dir = self.root / "turns"
@@ -41,8 +68,11 @@ class CheckpointStore:
     # ---- turn ----
 
     def turn_path(self, agent_id: str) -> Path:
-        safe = agent_id.replace("/", "-")
-        return self.turns_dir / f"{safe}.json"
+        safe = _require_agent_id(agent_id)
+        path = (self.turns_dir / f"{safe}.json").resolve()
+        if not path.is_relative_to(self.turns_dir.resolve()):
+            raise ValueError(f"agent_id escapes turns/: {agent_id!r}")
+        return path
 
     def save_turn(
         self,

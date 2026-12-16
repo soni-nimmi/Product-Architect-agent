@@ -25,9 +25,11 @@ def register_skill_root(name: str, path: Path) -> None:
 
 
 def _inside(root: Path, candidate: Path, original: str) -> Path:
-    # Symlinks are resolved before the check, so a link cannot be used to escape.
-    resolved = (root / candidate).resolve()
-    if resolved != root and not resolved.is_relative_to(root):
+    # realpath collapses symlinks and the on-disk casing (important on
+    # case-insensitive volumes, where resolve() alone can disagree with itself).
+    root_real = Path(os.path.realpath(root))
+    resolved = Path(os.path.realpath(root / candidate))
+    if resolved != root_real and not resolved.is_relative_to(root_real):
         raise ToolError(f"Path '{original}' is outside its allowed folder and was rejected.")
     return resolved
 
