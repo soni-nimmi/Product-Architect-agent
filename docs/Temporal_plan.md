@@ -18,9 +18,17 @@ tests exercise without a Temporal server).
 
 ## Run locally
 
+Use **one** Python interpreter for the worker and the web UI, and make sure it has
+everything in `requirements.txt` (`anthropic` and `temporalio`). A virtualenv that
+is missing `anthropic` makes every agent activity fail at start.
+
 ```bash
-# 1. Temporal server + UI (http://localhost:8088)
+pip install -r requirements.txt
+
+# 1. Temporal server + UI (http://localhost:8088) — pick one:
 docker compose -f docker-compose.temporal.yml up -d
+# or, without Docker, the Temporal CLI dev server:
+temporal server start-dev --port 7233 --ui-port 8088 --db-filename /tmp/temporal-agent.db
 
 # 2. Worker (separate terminal)
 export TEMPORAL_HOST=localhost:7233

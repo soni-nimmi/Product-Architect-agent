@@ -326,3 +326,18 @@ A record of every user prompt in this project and what was produced for it. Newe
 - Renamed `docs/temporal-later.md` to `docs/Temporal_plan.md`; updated README link
 
 **Status:** Done.
+
+## Prompt 24: Install and continue (run Temporal live)
+
+**User request (verbatim):**
+> Install and continue
+
+**Output:**
+- Docker daemon was unresponsive; used the existing Temporal CLI dev server (`temporal server start-dev`, gRPC :7233, UI :8088)
+- Installed `temporalio` + `pytest-asyncio` into the system Python; started the worker and restarted Agent Live with `TEMPORAL_HOST`
+- Live runs through Temporal: events streamed, orchestrator ran tools, and a real OpenRouter 402 paused the workflow (`paused_billing`, waiting on the resume signal, turn checkpoint saved with 7 messages)
+- Fixed: agent crashes inside an activity now return a failed/paused result instead of silently killing the workflow; the SSE tail now ends when the workflow closes (it hung before)
+- OpenRouter balance is -$0.13, so a successful end-to-end completion needs credits added first
+- Suite **82 passed**
+
+**Status:** Done, blocked on provider credits for a full live completion.

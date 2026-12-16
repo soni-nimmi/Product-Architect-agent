@@ -130,40 +130,50 @@ def _sse_stream(worker_fn) -> StreamingResponse:
     )
 
 
+_CLOSED_STATUSES = {"COMPLETED", "FAILED", "CANCELED", "TERMINATED", "TIMED_OUT", "CONTINUED_AS_NEW"}
+
+
+def _workflow_status(handle) -> str:
+    desc = asyncio.run(handle.describe())
+    return str(getattr(desc.status, "name", desc.status))
+
+
 def _tail_temporal_events(put, workspace: Path, run_id: str, handle) -> None:
-    """Push events.jsonl lines until workflow completes or pauses (then keep open until done)."""
+    """Stream events.jsonl to the UI until the workflow closes.
+
+    A billing pause keeps the workflow open (waiting on the resume signal), so the
+    stream also ends on `pipeline_paused`; the UI's Resume button opens a new stream.
+    """
     offset = 0
-    terminal = {"pipeline_done", "pipeline_paused"}
-    seen_terminal = False
     deadline = time.time() + 60 * 60 * 3  # 3h safety
+    last_check = 0.0
     while time.time() < deadline:
         batch, offset = read_events_since(workspace, run_id, offset)
         for ev in batch:
             put(ev)
-            if ev.get("type") in terminal:
-                seen_terminal = True
-        # If paused for billing, keep streaming until signal resumes and eventually pipeline_done
-        if seen_terminal:
-            # Check workflow still running (billing wait) vs completed
+            if ev.get("type") == "pipeline_paused":
+                return
+        now = time.time()
+        if now - last_check >= 1.0:
+            last_check = now
             try:
-                desc = asyncio.run(handle.describe())
-                status_name = str(getattr(desc.status, "name", desc.status))
-                if status_name in ("COMPLETED", "FAILED", "CANCELED", "TERMINATED", "TIMED_OUT"):
-                    # drain remaining events
-                    batch, offset = read_events_since(workspace, run_id, offset)
-                    for ev in batch:
-                        put(ev)
-                    return
-                # Still running (e.g. waiting on billing signal) — reset terminal gate after pause
-                if any(ev.get("type") == "pipeline_paused" for ev in batch):
-                    seen_terminal = False
-                elif not batch:
-                    # waiting; poll slowly
-                    time.sleep(0.5)
-                    continue
-            except Exception:
-                if seen_terminal and not batch:
-                    return
+                status_name = _workflow_status(handle)
+            except Exception as exc:
+                put({"type": "error", "message": f"Lost contact with Temporal: {exc}"})
+                return
+            if status_name in _CLOSED_STATUSES:
+                batch, offset = read_events_since(workspace, run_id, offset)
+                for ev in batch:
+                    put(ev)
+                if status_name != "COMPLETED" and not any(
+                    e.get("type") == "pipeline_done" for e in batch
+                ):
+                    put({
+                        "type": "error",
+                        "message": f"Workflow ended with status {status_name}. "
+                                   "Check the worker log / Temporal UI (http://localhost:8088).",
+                    })
+                return
         time.sleep(0.15)
 
 

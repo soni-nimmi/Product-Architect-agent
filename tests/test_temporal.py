@@ -69,6 +69,53 @@ def test_resolve_follow_on_from_plan(tmp_path: Path, monkeypatch):
     assert wants_code("build a greet function")
 
 
+def test_activity_converts_agent_crash_to_failed_result(tmp_path: Path, monkeypatch):
+    """An exception inside a runner must come back as a result, not kill the workflow."""
+    pytest.importorskip("temporalio")
+    from temporalio.testing import ActivityEnvironment
+
+    import harness.temporal.activities as acts
+
+    def boom(*_a, **_k):
+        raise RuntimeError("Install anthropic: pip install anthropic")
+
+    monkeypatch.setattr(acts, "run_named_agent", boom)
+    payload = {
+        "workspace": str(tmp_path),
+        "run_id": "crash01",
+        "agent_id": "orchestrator",
+        "user_message": "hi",
+        "pending": [],
+        "completed": [],
+    }
+    out = ActivityEnvironment().run(acts.run_named_agent_activity, payload)
+    assert out["status"] == "failed"
+    assert "Install anthropic" in out["final_text"]
+    events, _ = read_events_since(tmp_path, "crash01", 0)
+    assert any(e["type"] == "error" for e in events)
+
+
+def test_activity_billing_crash_becomes_paused(tmp_path: Path, monkeypatch):
+    pytest.importorskip("temporalio")
+    from temporalio.testing import ActivityEnvironment
+
+    import harness.temporal.activities as acts
+
+    def boom(*_a, **_k):
+        raise RuntimeError("402 Payment Required: insufficient credits")
+
+    monkeypatch.setattr(acts, "run_named_agent", boom)
+    payload = {
+        "workspace": str(tmp_path),
+        "run_id": "crash02",
+        "agent_id": "coder",
+        "user_message": "hi",
+    }
+    out = ActivityEnvironment().run(acts.run_named_agent_activity, payload)
+    assert out["status"] == "paused_billing"
+    assert out["error_class"] == "billing"
+
+
 @pytest.mark.asyncio
 async def test_workflow_with_mocked_activities(tmp_path: Path):
     pytest.importorskip("temporalio")

@@ -125,7 +125,25 @@ def run_named_agent_activity(payload: dict[str, Any]) -> dict[str, Any]:
         resume=bool(payload.get("resume")),
         input_paths=list(payload.get("input_paths") or []),
     )
-    result = run_named_agent(agent_id, ctx, on_event=on_event)
+    try:
+        result = run_named_agent(agent_id, ctx, on_event=on_event)
+    except Exception as exc:
+        # Never let an agent crash kill the workflow silently: report it as a failed
+        # result so the workflow records the stage and emits pipeline_done / error.
+        from harness.contract import AgentResult, classify_exception
+
+        err_class = classify_exception(exc)
+        message = f"{type(exc).__name__}: {exc}"
+        on_event({"type": "error", "agent": agent_id, "message": message})
+        status = "paused_billing" if err_class == "billing" else "failed"
+        result = AgentResult(
+            agent_id=agent_id,
+            status=status,  # type: ignore[arg-type]
+            stop_reason="paused_billing" if status == "paused_billing" else f"error:{err_class}",
+            turns=0,
+            final_text=message,
+            error_class=err_class,
+        )
     return result.to_dict()
 
 

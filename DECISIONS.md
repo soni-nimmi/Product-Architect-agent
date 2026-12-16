@@ -90,3 +90,7 @@ Every decision made while building this project, with the reason. Newest entries
 | D-084 | Billing pause: workflow waits on `resume_after_billing` signal; UI `/api/resume` signals instead of starting a new workflow id. | Workflow id == run_id; matches Temporal durability for mid-run credit failures. | 22 |
 | D-085 | Live UI tails `live/runs/<run_id>/events.jsonl` when using Temporal. | Activities cannot stream SSE directly to the web process. | 22 |
 | D-086 | Rename `docs/temporal-later.md` to `docs/Temporal_plan.md`. | The "later" name was stale once Temporal was implemented; user asked for the Temporal_plan name. | 23 |
+| D-087 | Use the Temporal CLI dev server when Docker is unavailable; keep `docker-compose.temporal.yml` as the other option. | The Docker daemon did not respond; the CLI was already installed. | 24 |
+| D-088 | `run_named_agent_activity` catches runner exceptions and returns a failed (or `paused_billing`) result. | An uncaught exception failed the workflow with no event, so the UI waited forever. | 24 |
+| D-089 | The UI tail polls workflow status and ends when the workflow closes or pauses for billing. | Streams must terminate and surface failures instead of hanging. | 24 |
+| D-090 | Worker and web UI must run on one interpreter that has all of `requirements.txt`. | A venv without `anthropic` made every agent activity fail at start. | 24 |
