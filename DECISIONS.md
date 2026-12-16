@@ -89,3 +89,4 @@ Every decision made while building this project, with the reason. Newest entries
 | D-083 | Workflow calls activities by string name; slim lazy `harness/__init__.py` so the workflow sandbox never imports runners/pathlib.resolve. | Temporal Python sandbox forbids non-deterministic imports during workflow validation. | 22 |
 | D-084 | Billing pause: workflow waits on `resume_after_billing` signal; UI `/api/resume` signals instead of starting a new workflow id. | Workflow id == run_id; matches Temporal durability for mid-run credit failures. | 22 |
 | D-085 | Live UI tails `live/runs/<run_id>/events.jsonl` when using Temporal. | Activities cannot stream SSE directly to the web process. | 22 |
+| D-086 | Rename `docs/temporal-later.md` to `docs/Temporal_plan.md`. | The "later" name was stale once Temporal was implemented; user asked for the Temporal_plan name. | 23 |

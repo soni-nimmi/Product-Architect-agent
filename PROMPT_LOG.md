@@ -315,3 +315,14 @@ A record of every user prompt in this project and what was produced for it. Newe
 - Suite green (incl. Temporal workflow unit tests)
 
 **Status:** Done.
+
+## Prompt 23: Rename temporal doc
+
+**User request (verbatim):**
+> @Product-Architect-agent/docs/temporal-later.md why this is not by the name of Temporal_plan.md?
+
+**Output:**
+- Explained the name was left over from when Temporal was deferred
+- Renamed `docs/temporal-later.md` to `docs/Temporal_plan.md`; updated README link
+
+**Status:** Done.

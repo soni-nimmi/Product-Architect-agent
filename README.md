@@ -21,7 +21,7 @@ Without the submodule, loading the frontend agent's skills fails on purpose (`Sk
 - `agent_tools/`: `read_file`, `write_file`, `web_search`, `graphify_build`, `find` (Graphify knowledge graph), `ast_outline`, `ast_edit` (Python), plus `skills.py` (always-on skills)
 - `harness/`: agent loop with turn checkpoints (`loop.py`), `contract.py` / `checkpoints.py`, stage-machine pipeline, and `runners/` (one `run_*` per agent)
 - `webapp.py` + `web/`: live ChatGPT-style demo UI (plan → act → observe) with **pause/resume by `run_id`** after billing crashes
-- Optional **Temporal** durability: `harness/temporal/` workflow + activities; enable with `TEMPORAL_HOST` (see `docs/temporal-later.md`)
+- Optional **Temporal** durability: `harness/temporal/` workflow + activities; enable with `TEMPORAL_HOST` (see `docs/Temporal_plan.md`)
 - `agents/<agent>/skills.json`: skills an agent must load on every run
 - `vendor/getdesign/`: design.md skill (git submodule, pinned to a commit on `main`)
 - `PROMPT_LOG.md`, `DECISIONS.md`: every prompt and every decision
