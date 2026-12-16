@@ -18,6 +18,24 @@ tests exercise without a Temporal server).
 | Workflow id | `run_id` |
 | Live UI events | `live/runs/<run_id>/events.jsonl` (SSE tails the file) |
 
+## The loop in steps (phase 1)
+
+`harness/loop.py` is a thin `while` over `harness/steps.py`. All state is one `AgentState`
+(messages, turn, calls, status), which converts to and from JSON.
+
+| Step | Function | What it does |
+|---|---|---|
+| decide | `next_action(state)` | Pure. Returns `model`, `tools`, `max_turns` or `done` from the state alone |
+| PLAN | `model_turn(state, env)` | One model call; does not change the state |
+| apply | `apply_model_turn(state, result, env)` | Adds the reply, sets the status, saves on a finished state |
+| ACT + OBSERVE | `run_tool(state, block, env)` | One tool call; records it in the state and the ledger |
+| apply | `apply_tool_results(state, results, env)` | Adds the results and saves the turn |
+| loop | `advance(state, env)` | One action; returns `False` when the agent is done |
+
+Resume sources: the run store (`--run-id --resume`), one JSON file (`--state-file F --resume`),
+or an `AgentState` object (`run_agent(state=...)`). A state that stopped in the middle of a tool
+batch continues with the tools, because `next_action` reads the last message.
+
 ## Stages (phase 5)
 
 `RunWorkflow` runs the stages from `harness/stage_table.py`. Agents in one stage run

@@ -3,6 +3,7 @@
     python -m harness.coder reconciled/spec.md [more spec files...]
     python -m harness.coder prds/*.md --run-id abc123          # save a checkpoint each turn
     python -m harness.coder prds/*.md --run-id abc123 --resume  # continue after a crash
+    python -m harness.coder prds/*.md --state-file s.json [--resume]  # one JSON file, no run store
     python -m harness.coder --run-id abc123 --summary           # show stage, PRDs, tool ledger
 
 Needs ANTHROPIC_API_KEY or OPENROUTER_API_KEY. File access is limited to AGENT_WORKSPACE.
@@ -38,6 +39,7 @@ def run_coder(
     run_id: str | None = None,
     resume: bool = False,
     workspace: Path | str | None = None,
+    state_file: Path | str | None = None,
 ) -> RunResult:
     if not spec_paths:
         raise ValueError("Give at least one PRD/spec path.")
@@ -65,6 +67,7 @@ def run_coder(
         agent="coder",
         checkpoint=checkpoint,
         resume=resume,
+        state_file=state_file,
     )
 
 
@@ -85,11 +88,12 @@ def main() -> int:
     parser.add_argument("--max-turns", type=int, default=60)
     parser.add_argument("--max-tokens", type=int, default=int(os.environ.get("CODER_MAX_TOKENS", "8192")))
     parser.add_argument("--run-id", help="save turn checkpoints and a tool ledger under this run id")
-    parser.add_argument("--resume", action="store_true", help="continue from the saved checkpoint")
+    parser.add_argument("--resume", action="store_true", help="continue from the saved checkpoint or state file")
+    parser.add_argument("--state-file", help="write the agent state to this JSON file after every step; with --resume, continue from it")
     parser.add_argument("--summary", action="store_true", help="print the run summary and exit")
     args = parser.parse_args()
-    if args.resume and not args.run_id:
-        parser.error("--resume needs --run-id")
+    if args.resume and not (args.run_id or args.state_file):
+        parser.error("--resume needs --run-id or --state-file")
     if args.summary:
         if not args.run_id:
             parser.error("--summary needs --run-id")
@@ -105,6 +109,7 @@ def main() -> int:
         on_event=_print_event,
         run_id=args.run_id,
         resume=args.resume,
+        state_file=args.state_file,
     )
     print(result.final_text)
     print(json.dumps({"stop_reason": result.stop_reason, "turns": result.turns,

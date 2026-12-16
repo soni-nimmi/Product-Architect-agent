@@ -414,3 +414,20 @@ Reference 21: Phase 4 of the Temporal plan
 - Not done (phase 6): page controls for Retry / Skip, and the web server starting the workflows instead of threads
 
 **Status:** Done. A full live completion still needs OpenRouter credits (balance is negative).
+
+## Prompt 28: Where is coding_agent/loop.py? Split the loop (phase 1)
+
+**User request (verbatim):**
+> with Proceed with the Temporal plan (phase 1) step i  am not able to locate coding_agent/loop.py
+
+**Follow-up (verbatim):** I asked whether to split `run_agent` into steps as the reference does. The user answered:
+> yes
+
+**Output:**
+- Explained that `coding_agent/` is the reference repo's package name; here the file is `harness/loop.py` (and the other reference paths map to `harness/...`)
+- `harness/steps.py`: `AgentState` (JSON round trip, `dump` / `load`), pure `next_action`, `model_turn`, `apply_model_turn`, `run_tool`, `apply_tool_results`, `finish_max_turns`, `advance`
+- `harness/loop.py`: `run_agent` is now a thin `while advance(...)`; same signature and same events; new `state=` and `state_file=` options
+- `python -m harness.coder ... --state-file F [--resume]` (reference phase 1 CLI)
+- `tests/test_steps.py`: 10 tests, including "kill after any step, keep only the JSON, resume, same final result, no tool runs twice". Suite **160 passed**
+
+**Status:** Done.

@@ -108,3 +108,6 @@ Every decision made while building this project, with the reason. Newest entries
 | D-102 | `retry_agent` continues a saved turn only if it stopped mid-run (`in_progress`, `paused_billing`); a finished turn is cleared. | A finished turn (max_turns, missing PRD) would end the same way again. | 27 |
 | D-103 | A skipped agent is written to `live/skipped-agents.md`, and the reconciler logs it as a gap. | Reference: a skipped agent is recorded as a conflict in the reconciliation. | 27 |
 | D-104 | Stage table lives in a pure module (`harness/stage_table.py`). | The workflow sandbox cannot import `harness.runners`. | 27 |
+| D-105 | Split the loop into `harness/steps.py`; `run_agent` stays as a thin wrapper with the same signature and events. | Reference phase 1; Temporal activities can reuse `model_turn` and `run_tool`; no caller changes. | 28 |
+| D-106 | `next_action` reads the state only (last message, turn, status). | A pure decision is easy to test and replays the same after a restart; it also resumes mid tool batch. | 28 |
+| D-107 | A non-billing model error does not overwrite the turn checkpoint; `--state-file` resume re-opens `paused_billing` and `error:*` states. | The last good turn stays, so a retry continues from it. | 28 |
