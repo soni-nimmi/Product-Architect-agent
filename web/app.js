@@ -107,7 +107,7 @@ async function boot() {
   renderRoster(data.roster || []);
   modelPill.textContent = data.model || "no model";
   if (data.ready) {
-    readyPill.textContent = "live ready";
+    readyPill.textContent = data.temporal ? "live + temporal" : "live ready";
     readyPill.className = "pill ok";
   } else {
     readyPill.textContent = "missing API key";

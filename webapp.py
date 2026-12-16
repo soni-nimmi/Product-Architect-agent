@@ -4,6 +4,12 @@
     export AGENT_WORKSPACE=...      # optional; default demos/live_ui_workspace
     python webapp.py
 
+Optional Temporal durability:
+    export TEMPORAL_HOST=localhost:7233
+    docker compose -f docker-compose.temporal.yml up -d
+    python -m harness.temporal.worker   # separate process
+    python webapp.py
+
 Opens a ChatGPT-style page that streams agent triggers, tools, and the
 plan → act → observe loop over Server-Sent Events. Supports pause/resume
 by run_id when a provider billing error stops a run.
@@ -11,10 +17,12 @@ by run_id when a provider billing error stops a run.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import queue
 import threading
+import time
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -25,12 +33,14 @@ from pydantic import BaseModel, Field
 from harness.checkpoints import CheckpointStore, new_run_id
 from harness.llm_client import default_model
 from harness.pipeline import AGENT_ROSTER, run_live_pipeline
+from harness.temporal.client import temporal_enabled
+from harness.temporal.events import read_events_since
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
 DEFAULT_WS = ROOT / "demos" / "live_ui_workspace"
 
-app = FastAPI(title="Agent Live", version="0.2.0")
+app = FastAPI(title="Agent Live", version="0.3.0")
 app.mount("/static", StaticFiles(directory=WEB), name="static")
 
 
@@ -63,6 +73,7 @@ def roster() -> dict:
         "model": default_model() if _has_creds() else None,
         "workspace": str(_workspace()),
         "ready": _has_creds(),
+        "temporal": temporal_enabled(),
     }
 
 
@@ -72,7 +83,15 @@ def run_status(run_id: str) -> dict:
     stage = store.load_stage()
     if stage is None:
         raise HTTPException(404, f"Unknown run_id={run_id}")
-    return {"run_id": run_id, "stage": stage}
+    out: dict = {"run_id": run_id, "stage": stage, "temporal": temporal_enabled()}
+    if temporal_enabled():
+        try:
+            from harness.temporal.client import query_pipeline_snapshot
+
+            out["workflow"] = asyncio.run(query_pipeline_snapshot(run_id))
+        except Exception as exc:
+            out["workflow_error"] = f"{type(exc).__name__}: {exc}"
+    return out
 
 
 def _has_creds() -> bool:
@@ -111,6 +130,43 @@ def _sse_stream(worker_fn) -> StreamingResponse:
     )
 
 
+def _tail_temporal_events(put, workspace: Path, run_id: str, handle) -> None:
+    """Push events.jsonl lines until workflow completes or pauses (then keep open until done)."""
+    offset = 0
+    terminal = {"pipeline_done", "pipeline_paused"}
+    seen_terminal = False
+    deadline = time.time() + 60 * 60 * 3  # 3h safety
+    while time.time() < deadline:
+        batch, offset = read_events_since(workspace, run_id, offset)
+        for ev in batch:
+            put(ev)
+            if ev.get("type") in terminal:
+                seen_terminal = True
+        # If paused for billing, keep streaming until signal resumes and eventually pipeline_done
+        if seen_terminal:
+            # Check workflow still running (billing wait) vs completed
+            try:
+                desc = asyncio.run(handle.describe())
+                status_name = str(getattr(desc.status, "name", desc.status))
+                if status_name in ("COMPLETED", "FAILED", "CANCELED", "TERMINATED", "TIMED_OUT"):
+                    # drain remaining events
+                    batch, offset = read_events_since(workspace, run_id, offset)
+                    for ev in batch:
+                        put(ev)
+                    return
+                # Still running (e.g. waiting on billing signal) — reset terminal gate after pause
+                if any(ev.get("type") == "pipeline_paused" for ev in batch):
+                    seen_terminal = False
+                elif not batch:
+                    # waiting; poll slowly
+                    time.sleep(0.5)
+                    continue
+            except Exception:
+                if seen_terminal and not batch:
+                    return
+        time.sleep(0.15)
+
+
 @app.post("/api/chat")
 def chat(req: ChatRequest) -> StreamingResponse:
     if not _has_creds():
@@ -126,6 +182,26 @@ def chat(req: ChatRequest) -> StreamingResponse:
     ws.mkdir(parents=True, exist_ok=True)
     os.environ["AGENT_WORKSPACE"] = str(ws)
     run_id = req.run_id or new_run_id()
+
+    if temporal_enabled():
+        def work(put) -> None:
+            put({"type": "user", "text": message, "run_id": run_id})
+            from harness.temporal.client import start_pipeline_workflow
+
+            rid, handle = asyncio.run(start_pipeline_workflow(
+                user_message=message,
+                workspace=ws,
+                run_id=run_id,
+                max_turns=req.max_turns,
+                max_tokens=req.max_tokens,
+                resume=False,
+            ))
+            put({"type": "session", "run_id": rid, "backend": "temporal",
+                 "roster": AGENT_ROSTER, "model": default_model(),
+                 "workspace": str(ws)})
+            _tail_temporal_events(put, ws, rid, handle)
+
+        return _sse_stream(work)
 
     def work(put) -> None:
         put({"type": "user", "text": message, "run_id": run_id})
@@ -163,6 +239,29 @@ def resume(req: ResumeRequest) -> StreamingResponse:
     os.environ["AGENT_WORKSPACE"] = str(ws)
     message = stage.get("user_message") or ""
 
+    if temporal_enabled():
+        def work(put) -> None:
+            put({
+                "type": "user",
+                "text": f"[resume {req.run_id}] {message}".strip(),
+                "run_id": req.run_id,
+            })
+            from harness.temporal.client import resume_pipeline_workflow
+
+            handle = asyncio.run(resume_pipeline_workflow(req.run_id))
+            put({
+                "type": "session",
+                "run_id": req.run_id,
+                "backend": "temporal",
+                "resume": True,
+                "roster": AGENT_ROSTER,
+                "model": default_model(),
+                "workspace": str(ws),
+            })
+            _tail_temporal_events(put, ws, req.run_id, handle)
+
+        return _sse_stream(work)
+
     def work(put) -> None:
         put({
             "type": "user",
@@ -190,6 +289,7 @@ def main() -> None:
     print(f"Agent Live → http://{host}:{port}")
     print(f"Workspace  → {_workspace()}")
     print(f"Model      → {default_model() if _has_creds() else '(no API key)'}")
+    print(f"Temporal   → {'on ' + os.environ.get('TEMPORAL_HOST', '') if temporal_enabled() else 'off (in-process pipeline)'}")
     uvicorn.run(app, host=host, port=port, log_level="info")
 
 

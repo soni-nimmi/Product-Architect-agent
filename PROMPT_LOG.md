@@ -300,3 +300,18 @@ A record of every user prompt in this project and what was produced for it. Newe
 - Suite **71 passed**, 3 skipped
 
 **Status:** Done.
+
+## Prompt 22: Proceed with Temporal (docs/temporal-later.md)
+
+**User request (verbatim):**
+> @Product-Architect-agent/docs/temporal-later.md proceed
+
+**Output:**
+- Temporal workflow `AgentPipelineWorkflow` + activities wrapping existing runners
+- `RunContext`/`AgentResult` JSON round-trip; events.jsonl for SSE
+- Billing pause waits on signal `resume_after_billing`; `/api/resume` signals when `TEMPORAL_HOST` set
+- `docker-compose.temporal.yml`, `python -m harness.temporal.worker`
+- In-process pipeline remains default without `TEMPORAL_HOST`
+- Suite green (incl. Temporal workflow unit tests)
+
+**Status:** Done.

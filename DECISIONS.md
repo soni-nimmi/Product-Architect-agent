@@ -85,3 +85,7 @@ Every decision made while building this project, with the reason. Newest entries
 | D-079 | One runner per agent under `harness/runners/` with fixed disk handoffs (`live/plan.md`, `live/prd.md`, `reconciled/`, `sql/`, `web/`, `live/qa-report.md`). | Stage machine + future Temporal activities must not rely on in-memory handoffs. | 21 |
 | D-080 | Live UI adds `run_id` session events, `POST /api/resume`, and a Resume control for paused billing runs. | Operators can continue the same run after topping up credits. | 21 |
 | D-081 | Defer Temporal SDK/workflows; document that runners are the future activity boundary. | Plan todo `temporal-later`; implement only after disk resume is proven. | 21 |
+| D-082 | Implement Temporal as an opt-in backend (`TEMPORAL_HOST`); keep in-process pipeline as default. | Local/dev without Docker stays simple; Temporal only when host is configured. | 22 |
+| D-083 | Workflow calls activities by string name; slim lazy `harness/__init__.py` so the workflow sandbox never imports runners/pathlib.resolve. | Temporal Python sandbox forbids non-deterministic imports during workflow validation. | 22 |
+| D-084 | Billing pause: workflow waits on `resume_after_billing` signal; UI `/api/resume` signals instead of starting a new workflow id. | Workflow id == run_id; matches Temporal durability for mid-run credit failures. | 22 |
+| D-085 | Live UI tails `live/runs/<run_id>/events.jsonl` when using Temporal. | Activities cannot stream SSE directly to the web process. | 22 |

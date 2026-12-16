@@ -36,6 +36,35 @@ class RunContext:
     input_paths: list[str] = field(default_factory=list)
     meta: dict[str, Any] = field(default_factory=dict)
 
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "run_id": self.run_id,
+            "workspace": str(self.workspace),
+            "agent_id": self.agent_id,
+            "user_message": self.user_message,
+            "model": self.model,
+            "max_turns": self.max_turns,
+            "max_tokens": self.max_tokens,
+            "resume": self.resume,
+            "input_paths": list(self.input_paths),
+            "meta": dict(self.meta),
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> RunContext:
+        return cls(
+            run_id=str(data["run_id"]),
+            workspace=Path(data["workspace"]),
+            agent_id=str(data["agent_id"]),
+            user_message=str(data.get("user_message") or ""),
+            model=data.get("model"),
+            max_turns=int(data.get("max_turns") or 40),
+            max_tokens=int(data.get("max_tokens") or 8192),
+            resume=bool(data.get("resume")),
+            input_paths=list(data.get("input_paths") or []),
+            meta=dict(data.get("meta") or {}),
+        )
+
 
 @dataclass
 class AgentResult:
@@ -50,6 +79,40 @@ class AgentResult:
     artifact_paths: list[str] = field(default_factory=list)
     tool_calls: list[tuple[str, bool]] = field(default_factory=list)
     messages: list[dict[str, Any]] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "agent_id": self.agent_id,
+            "status": self.status,
+            "stop_reason": self.stop_reason,
+            "turns": self.turns,
+            "final_text": self.final_text,
+            "error_class": self.error_class,
+            "artifact_paths": list(self.artifact_paths),
+            "tool_calls": [{"name": n, "is_error": e} for n, e in self.tool_calls],
+            "messages": messages_to_json(self.messages),
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> AgentResult:
+        calls_raw = data.get("tool_calls") or []
+        calls: list[tuple[str, bool]] = []
+        for item in calls_raw:
+            if isinstance(item, (list, tuple)) and len(item) >= 2:
+                calls.append((str(item[0]), bool(item[1])))
+            elif isinstance(item, dict):
+                calls.append((str(item.get("name") or ""), bool(item.get("is_error"))))
+        return cls(
+            agent_id=str(data["agent_id"]),
+            status=data.get("status") or "failed",  # type: ignore[arg-type]
+            stop_reason=str(data.get("stop_reason") or ""),
+            turns=int(data.get("turns") or 0),
+            final_text=str(data.get("final_text") or ""),
+            error_class=data.get("error_class"),
+            artifact_paths=list(data.get("artifact_paths") or []),
+            tool_calls=calls,
+            messages=list(data.get("messages") or []),
+        )
 
 
 def system_prompt_hash(system: str) -> str:

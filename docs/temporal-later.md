@@ -1,29 +1,43 @@
-# Temporal integration (deferred)
+# Temporal integration
 
-This document records the intentional **non-implementation** of Temporal until
-agent runners are durable on disk.
+Durable multi-agent runs use Temporal when `TEMPORAL_HOST` is set. The in-process
+stage machine in `harness/pipeline.py` remains the default (and is what unit
+tests exercise without a Temporal server).
 
-## Why wait
+## Mapping
 
-Temporal workflows should call **existing** runners as activities:
-
-- `run_orchestrator` / `run_product_architect` / `run_data_modeling` /
-  `run_backend` / `run_frontend` / `run_coder_agent` / `run_qa`
-- Inputs: `RunContext` (JSON-serializable fields)
-- Outputs: `AgentResult.to_dict()`
-
-Stage + turn checkpoints under `live/runs/<run_id>/` already provide local
-resume for billing crashes. Temporal will replace the in-process stage machine
-in `harness/pipeline.py` without redesigning agents.
-
-## Suggested mapping (future)
-
-| Temporal concept | Current code |
+| Temporal concept | Code |
 |---|---|
-| Workflow | `run_live_pipeline` stage machine |
-| Activity per agent | `harness.runners.run_named_agent` |
-| Activity heartbeat / cancel | turn checkpoints in `CheckpointStore` |
+| Workflow | `harness.temporal.workflow.AgentPipelineWorkflow` |
+| Activity per agent | `run_named_agent_activity` → `harness.runners.run_named_agent` |
+| Inputs / outputs | `RunContext.to_dict()` / `AgentResult.to_dict()` |
+| Heartbeat | activity heartbeats on each plan/act/observe event |
+| Billing pause | workflow waits on signal `resume_after_billing` |
 | Workflow id | `run_id` |
+| Live UI events | `live/runs/<run_id>/events.jsonl` (SSE tails the file) |
 
-Do not add the Temporal SDK until pause/resume via `/api/resume` is proven in
-production use.
+## Run locally
+
+```bash
+# 1. Temporal server + UI (http://localhost:8088)
+docker compose -f docker-compose.temporal.yml up -d
+
+# 2. Worker (separate terminal)
+export TEMPORAL_HOST=localhost:7233
+export OPENROUTER_API_KEY=...   # or ANTHROPIC_API_KEY
+export AGENT_WORKSPACE=$PWD/demos/live_ui_workspace
+python -m harness.temporal.worker
+
+# 3. Live UI (separate terminal) — same TEMPORAL_HOST
+export TEMPORAL_HOST=localhost:7233
+python webapp.py                # http://127.0.0.1:8765
+```
+
+Without `TEMPORAL_HOST`, `/api/chat` and `/api/resume` use the in-process pipeline
+(disk checkpoints only).
+
+## Resume after billing
+
+1. Activity returns `paused_billing`; workflow emits `pipeline_paused` and waits.
+2. UI **Resume** → `POST /api/resume` → signals `resume_after_billing`.
+3. Workflow re-queues the same agent with `resume=True` (turn checkpoint).
