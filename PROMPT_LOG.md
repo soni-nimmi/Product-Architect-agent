@@ -431,3 +431,21 @@ Reference 21: Phase 4 of the Temporal plan
 - `tests/test_steps.py`: 10 tests, including "kill after any step, keep only the JSON, resume, same final result, no tool runs twice". Suite **160 passed**
 
 **Status:** Done.
+
+## Prompt 29: Start phase 6
+
+**User request (verbatim):**
+> Start phase 6
+
+**Output:**
+- `webapp.py`: `GET /api/runs/{id}` (stage, workflow snapshot, Temporal links), `GET /api/runs/{id}/events` (SSE tail of `events.jsonl`, resumable with `Last-Event-ID`), `POST /api/runs/{id}/control` (`resume`, `retry`, `skip`, `stop`); run ids validated; the SSE stream stays open while a run is paused
+- `web/`: a Run panel with status, Retry / Skip for each failed agent, Resume, Stop and an "Open in Temporal" link; paused, failed and skipped states in the roster; `#run=<id>` re-attaches after a reload; all agent text is set with `textContent`
+- `harness/temporal/client.py`: the status query times out after 5 seconds with "No worker answered"; the page shows "Worker offline" instead of hanging
+- `harness/steps.py`: a failed model call now emits an `error` event with the message. Found live: a 404 for a removed model showed only `error:unexpected`
+- `harness/temporal/workflow.py`: the attention message says "Choose Retry, Skip or Stop."
+- `tests/test_webapp_controls.py` (21 tests) and 1 new step test. Suite **182 passed**
+- `docs/Temporal_plan.md`: phase 6 section with the live checks
+
+**Live check (browser, local Temporal):** failure shows Retry / Skip / Stop; Retry starts a new attempt; Skip completes the run; worker killed shows "Worker offline", and the run is intact when the worker returns; Stop ends the workflow.
+
+**Status:** Done, with one gap. The real 402 "Paused" then Resume flow was not seen live because the account has credits again. The unit tests cover it. The browser tool also replayed earlier clicks on later page loads. A fetch hook on the page showed the page itself sent no requests, so I treated it as a test-tool artifact.

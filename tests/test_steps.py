@@ -225,3 +225,13 @@ def test_coder_cli_state_file(tmp_path, monkeypatch):
     second = run_coder(["spec.md"], client=Client([resp(text("ok"), stop="end_turn")]),
                        model="m", state_file=path, resume=True)
     assert second.status == "completed" and second.final_text == "ok"
+
+
+def test_a_model_error_puts_its_message_in_the_events():
+    events = []
+    boom = LookupError("404 model is no longer available")
+    result = run_agent(client=Client([boom]), model="m", system="sys", tools=[echo_tool()],
+                       user_message="go", on_event=events.append)
+    assert result.status == "failed"
+    errors = [e for e in events if e["type"] == "error"]
+    assert len(errors) == 1 and "no longer available" in errors[0]["message"]

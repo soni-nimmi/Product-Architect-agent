@@ -111,3 +111,8 @@ Every decision made while building this project, with the reason. Newest entries
 | D-105 | Split the loop into `harness/steps.py`; `run_agent` stays as a thin wrapper with the same signature and events. | Reference phase 1; Temporal activities can reuse `model_turn` and `run_tool`; no caller changes. | 28 |
 | D-106 | `next_action` reads the state only (last message, turn, status). | A pure decision is easy to test and replays the same after a restart; it also resumes mid tool batch. | 28 |
 | D-107 | A non-billing model error does not overwrite the turn checkpoint; `--state-file` resume re-opens `paused_billing` and `error:*` states. | The last good turn stays, so a retry continues from it. | 28 |
+| D-108 | The server only starts, queries and signals workflows. Events are tailed from `events.jsonl`, not held in memory. | Reference phase 6; a server restart or reload loses nothing. | 29 |
+| D-109 | SSE batches carry the byte offset as `id:`; a reconnect sends `Last-Event-ID`. | No repeated or missing events after a dropped connection. | 29 |
+| D-110 | Run ids are validated against `^[A-Za-z0-9_-]{4,64}$` on every route. | A run id becomes a folder name; it must not escape the workspace. | 29 |
+| D-111 | The status query times out after 5 seconds and the page shows "Worker offline". | A query without a worker waits for the RPC deadline, and the page polls every 2 seconds. | 29 |
+| D-112 | A failed model call emits an `error` event with the message. | The panel only said `error:unexpected`; the real cause (a 404 for a removed model) was hidden. | 29 |

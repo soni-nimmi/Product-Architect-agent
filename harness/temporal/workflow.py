@@ -232,6 +232,7 @@ class RunWorkflow:
             "current_agent": current[0] if current else None,
             "current_agents": current,
             "agents": dict(self._agent_status),
+            "attempts": dict(self._attempts),
             "needs_attention": sorted(self._failed),
             "failure_reasons": dict(self._failed),
             "paused_agents": sorted(self._paused),

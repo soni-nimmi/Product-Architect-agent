@@ -21,11 +21,13 @@ import asyncio
 import json
 import os
 import queue
+import re
 import threading
 import time
 from pathlib import Path
+from typing import Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -44,15 +46,28 @@ app = FastAPI(title="Agent Live", version="0.3.0")
 app.mount("/static", StaticFiles(directory=WEB), name="static")
 
 
+# Run ids become folder names under live/runs/, so only these characters are allowed.
+RUN_ID_PATTERN = r"^[A-Za-z0-9_-]{4,64}$"
+_RUN_ID_RE = re.compile(RUN_ID_PATTERN)
+TEMPORAL_UI_URL = os.environ.get("TEMPORAL_UI_URL", "http://localhost:8088").rstrip("/")
+TEMPORAL_NAMESPACE = os.environ.get("TEMPORAL_NAMESPACE", "default")
+
+
+def _check_run_id(run_id: str) -> str:
+    if not _RUN_ID_RE.match(run_id or ""):
+        raise HTTPException(400, "Invalid run_id (use 4-64 letters, digits, '-' or '_').")
+    return run_id
+
+
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=8000)
     max_turns: int = Field(default=10, ge=2, le=30)
     max_tokens: int = Field(default=2500, ge=500, le=8000)
-    run_id: str | None = Field(default=None, max_length=64)
+    run_id: str | None = Field(default=None, max_length=64, pattern=RUN_ID_PATTERN)
 
 
 class ResumeRequest(BaseModel):
-    run_id: str = Field(min_length=4, max_length=64)
+    run_id: str = Field(min_length=4, max_length=64, pattern=RUN_ID_PATTERN)
     max_turns: int = Field(default=10, ge=2, le=30)
     max_tokens: int = Field(default=2500, ge=500, le=8000)
 
@@ -77,18 +92,29 @@ def roster() -> dict:
     }
 
 
+def _workflow_link(workflow_id: str) -> str:
+    return f"{TEMPORAL_UI_URL}/namespaces/{TEMPORAL_NAMESPACE}/workflows/{workflow_id}"
+
+
 @app.get("/api/runs/{run_id}")
 def run_status(run_id: str) -> dict:
-    store = CheckpointStore(_workspace(), run_id)
-    stage = store.load_stage()
-    if stage is None:
+    _check_run_id(run_id)
+    stage_path = _workspace() / "live" / "runs" / run_id / "stage.json"
+    if not stage_path.is_file():  # do not create folders for unknown ids
         raise HTTPException(404, f"Unknown run_id={run_id}")
+    stage = CheckpointStore(_workspace(), run_id).load_stage()
     out: dict = {"run_id": run_id, "stage": stage, "temporal": temporal_enabled()}
     if temporal_enabled():
+        out["temporal_ui"] = _workflow_link(run_id)
         try:
             from harness.temporal.client import query_pipeline_snapshot
 
-            out["workflow"] = asyncio.run(query_pipeline_snapshot(run_id))
+            snap = asyncio.run(query_pipeline_snapshot(run_id))
+            out["workflow"] = snap
+            out["agent_links"] = {
+                agent: _workflow_link(f"{run_id}:{agent}:{n}")
+                for agent, n in (snap.get("attempts") or {}).items()
+            }
         except Exception as exc:
             out["workflow_error"] = f"{type(exc).__name__}: {exc}"
     return out
@@ -113,11 +139,17 @@ def _sse_stream(worker_fn) -> StreamingResponse:
 
     def stream():
         while True:
-            item = events.get()
+            try:
+                item = events.get(timeout=15)
+            except queue.Empty:
+                yield ": ping\n\n"  # keeps proxies and the browser from closing an idle stream
+                continue
             if item is None:
                 yield "event: close\ndata: {}\n\n"
                 break
-            yield f"data: {json.dumps(item, default=str)}\n\n"
+            sid = item.pop("_sid", None)  # byte offset in events.jsonl, for reconnect
+            prefix = f"id: {sid}\n" if sid is not None else ""
+            yield f"{prefix}data: {json.dumps(item, default=str)}\n\n"
 
     return StreamingResponse(
         stream(),
@@ -138,21 +170,29 @@ def _workflow_status(handle) -> str:
     return str(getattr(desc.status, "name", desc.status))
 
 
-def _tail_temporal_events(put, workspace: Path, run_id: str, handle) -> None:
+def _tail_temporal_events(
+    put, workspace: Path, run_id: str, handle, *, offset: int = 0
+) -> None:
     """Stream events.jsonl to the UI until the workflow closes.
 
-    A billing pause keeps the workflow open (waiting on the resume signal), so the
-    stream also ends on `pipeline_paused`; the UI's Resume button opens a new stream.
+    The stream stays open through a billing pause or ``needs_attention``: the page
+    sends Resume / Retry / Skip / Stop as separate requests and the same stream goes on.
+    Each batch ends with an ``_sid`` (the file offset) so a client can reconnect with
+    ``GET /api/runs/{id}/events?after=<sid>`` and miss nothing (it may see a repeat).
     """
-    offset = 0
-    deadline = time.time() + 60 * 60 * 3  # 3h safety
+    deadline = time.time() + 60 * 60 * 6  # 6h safety
     last_check = 0.0
-    while time.time() < deadline:
+
+    def flush() -> None:
+        nonlocal offset
         batch, offset = read_events_since(workspace, run_id, offset)
-        for ev in batch:
+        for i, ev in enumerate(batch):
+            if i == len(batch) - 1:
+                ev = {**ev, "_sid": offset}
             put(ev)
-            if ev.get("type") == "pipeline_paused":
-                return
+
+    while time.time() < deadline:
+        flush()
         now = time.time()
         if now - last_check >= 1.0:
             last_check = now
@@ -162,19 +202,99 @@ def _tail_temporal_events(put, workspace: Path, run_id: str, handle) -> None:
                 put({"type": "error", "message": f"Lost contact with Temporal: {exc}"})
                 return
             if status_name in _CLOSED_STATUSES:
-                batch, offset = read_events_since(workspace, run_id, offset)
-                for ev in batch:
-                    put(ev)
-                if status_name != "COMPLETED" and not any(
-                    e.get("type") == "pipeline_done" for e in batch
-                ):
+                flush()
+                if status_name not in ("COMPLETED",) and not _log_has_done(workspace, run_id):
                     put({
                         "type": "error",
                         "message": f"Workflow ended with status {status_name}. "
-                                   "Check the worker log / Temporal UI (http://localhost:8088).",
+                                   f"Check the worker log / Temporal UI ({TEMPORAL_UI_URL}).",
                     })
                 return
         time.sleep(0.15)
+
+
+def _log_has_done(workspace: Path, run_id: str) -> bool:
+    events, _ = read_events_since(workspace, run_id, 0)
+    return any(e.get("type") == "pipeline_done" for e in events)
+
+
+@app.get("/api/runs/{run_id}/events")
+def run_events(
+    run_id: str,
+    after: int | None = None,
+    last_event_id: str | None = Header(default=None),
+) -> StreamingResponse:
+    """Replay a run's events from a file offset, then follow it live (Temporal runs).
+
+    ``after`` (or the ``Last-Event-ID`` header) is the ``id`` of the last event the client saw.
+    Use it to reconnect after a reload or a dropped connection.
+    """
+    _check_run_id(run_id)
+    if not temporal_enabled():
+        raise HTTPException(409, "Event replay needs Temporal (set TEMPORAL_HOST).")
+    ws = _workspace()
+    if not (ws / "live" / "runs" / run_id).is_dir():
+        raise HTTPException(404, f"Unknown run_id={run_id}")
+    offset = after
+    if offset is None and last_event_id and last_event_id.isdigit():
+        offset = int(last_event_id)
+
+    def work(put) -> None:
+        from harness.temporal.client import connect_client
+
+        async def get_handle():
+            return (await connect_client()).get_workflow_handle(run_id)
+
+        handle = asyncio.run(get_handle())
+        _tail_temporal_events(put, ws, run_id, handle, offset=max(offset or 0, 0))
+
+    return _sse_stream(work)
+
+
+class ControlRequest(BaseModel):
+    action: Literal["resume", "retry", "skip", "stop"]
+    agent: str | None = Field(default=None, max_length=64)
+
+
+@app.post("/api/runs/{run_id}/control")
+def run_control(run_id: str, req: ControlRequest) -> dict:
+    """Send resume / retry / skip / stop to a Temporal run."""
+    _check_run_id(run_id)
+    if not temporal_enabled():
+        raise HTTPException(409, "Run controls need Temporal (set TEMPORAL_HOST).")
+    if req.action in ("retry", "skip"):
+        known = {a["id"] for a in AGENT_ROSTER}
+        if not req.agent or req.agent not in known:
+            raise HTTPException(400, f"'{req.action}' needs a valid agent (one of {sorted(known)}).")
+    from harness.temporal import client as tclient
+
+    async def go() -> dict:
+        try:
+            if req.action == "resume":
+                before = await tclient.connect_client()
+                handle = before.get_workflow_handle(run_id)
+                try:
+                    status = str((await handle.describe()).status.name)
+                except Exception as exc:
+                    raise HTTPException(404, f"Unknown run_id={run_id}") from exc
+                restarted = status in _CLOSED_STATUSES
+                await tclient.resume_or_restart_workflow(run_id, _workspace())
+                return {"ok": True, "action": "resume", "restarted": restarted}
+            if req.action == "retry":
+                await tclient.retry_agent(run_id, req.agent)
+            elif req.action == "skip":
+                await tclient.skip_agent(run_id, req.agent)
+            else:
+                await tclient.stop_run(run_id)
+        except HTTPException:
+            raise
+        except Exception as exc:
+            if "already completed" in str(exc) or "not found" in str(exc).lower():
+                raise HTTPException(409, f"Run {run_id} is not running ({req.action} ignored).") from exc
+            raise HTTPException(502, f"Temporal error: {type(exc).__name__}: {exc}") from exc
+        return {"ok": True, "action": req.action, "agent": req.agent}
+
+    return asyncio.run(go())
 
 
 @app.post("/api/chat")
@@ -256,9 +376,11 @@ def resume(req: ResumeRequest) -> StreamingResponse:
                 "text": f"[resume {req.run_id}] {message}".strip(),
                 "run_id": req.run_id,
             })
-            from harness.temporal.client import resume_pipeline_workflow
+            from harness.temporal.client import (
+                resume_or_restart_workflow,
+            )
 
-            handle = asyncio.run(resume_pipeline_workflow(req.run_id))
+            handle = asyncio.run(resume_or_restart_workflow(req.run_id, ws))
             put({
                 "type": "session",
                 "run_id": req.run_id,

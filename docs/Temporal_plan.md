@@ -97,3 +97,26 @@ Without `TEMPORAL_HOST`, `/api/chat` and `/api/resume` use the in-process pipeli
 1. Activity returns `paused_billing`; workflow emits `pipeline_paused` and waits.
 2. UI **Resume** → `POST /api/resume` → signals `resume_after_billing`.
 3. Workflow re-queues the same agent with `resume=True` (turn checkpoint).
+
+## The page and the server (phase 6)
+
+The web server starts and watches `RunWorkflow`. It does not run agents.
+
+- **Event log.** Every event is appended to `live/runs/<run_id>/events.jsonl`. `GET /api/runs/<id>/events?after=<offset>` tails it as SSE. Each batch carries an `id:` (byte offset), so a browser that reconnects with `Last-Event-ID` gets no repeats and no gaps. The stream stays open while a run is paused.
+- **Status.** `GET /api/runs/<id>` returns the stage file, the workflow snapshot, a link to the run in the Temporal UI, and one link per agent attempt. If no worker answers within 5 seconds, it returns `workflow_error` and the page shows "Worker offline".
+- **Controls.** `POST /api/runs/<id>/control` with `{action: resume | retry | skip | stop, agent?}`. Run ids must match `^[A-Za-z0-9_-]{4,64}$`.
+- **Page.** A Run panel shows the status, a Retry / Skip row for each failed agent, Resume (credits) and Stop. `#run=<id>` in the URL re-attaches after a reload.
+- **Worker.** `python -m harness.temporal.worker` is a separate process. Killing it loses no state; the run continues when a worker starts again.
+
+Checked live (local Temporal, real worker and server, browser):
+
+| Check | Result |
+| --- | --- |
+| Agent fails, page loads with `#run=<id>` | Panel shows "Needs attention" with Retry, Skip, Stop |
+| Retry | New attempt starts, `control` event in the timeline |
+| Skip | Run completes, chat input unlocks |
+| Kill the worker, reload the page | "Worker offline" |
+| Start the worker again | Same run shows "Needs attention" again, nothing lost |
+| Stop (API) | Workflow status `stopped` |
+
+Not checked live: the 402 "Paused" then Resume flow. The account had credits again, so no real 402 occurred. Unit tests cover it with a stub client that raises a 402.

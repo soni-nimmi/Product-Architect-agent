@@ -260,6 +260,48 @@ body {
 }
 .roster li.done .dot { background: #6f8f7f; }
 .roster li.idle { opacity: 0.55; }
+.roster li.paused .dot { background: var(--warn); }
+.roster li.failed .dot { background: var(--err); }
+.roster li.skipped { opacity: 0.6; }
+.roster li.skipped .name { text-decoration: line-through; }
+.roster li.skipped .dot { background: var(--idle); }
+
+.run-panel { display: flex; flex-direction: column; gap: 0.55rem; }
+.run-panel[hidden] { display: none; }
+.run-status { margin: 0; font-size: 0.85rem; color: var(--muted); }
+.run-status.warn { color: var(--warn); }
+.run-status.bad { color: var(--err); }
+.run-status.good { color: var(--accent); }
+.attention { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.attention li {
+  border: 1px solid var(--err);
+  background: rgba(224, 108, 117, 0.1);
+  border-radius: 0.7rem;
+  padding: 0.55rem 0.65rem;
+  display: grid;
+  gap: 0.4rem;
+}
+.attention .who { font-weight: 600; font-size: 0.88rem; }
+.attention .why {
+  font-size: 0.78rem; color: var(--muted);
+  max-height: 5.2em; overflow: auto; white-space: pre-wrap; word-break: break-word;
+}
+.attention .row { display: flex; gap: 0.4rem; }
+.run-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.run-actions button, .attention button {
+  border: 0; border-radius: 0.6rem; padding: 0.4rem 0.8rem;
+  background: var(--accent); color: #06140f; font-weight: 600; cursor: pointer;
+  font-family: inherit; font-size: 0.82rem;
+}
+.run-actions button.ghost, .attention button.ghost {
+  background: transparent; color: var(--text); border: 1px solid var(--line);
+}
+.run-actions button:disabled, .attention button:disabled { opacity: 0.45; cursor: not-allowed; }
+.run-actions button[hidden], .run-link[hidden] { display: none; }
+.run-actions button:focus-visible, .attention button:focus-visible, .run-link:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+.run-link { color: var(--plan); font-size: 0.8rem; }
 
 .phases {
   display: grid;

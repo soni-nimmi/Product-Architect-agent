@@ -40,6 +40,16 @@
       </section>
 
       <aside class="side" aria-label="Live agent activity">
+        <div class="side-block run-panel" id="runPanel" hidden>
+          <h2>Run</h2>
+          <p id="runStatus" class="run-status" role="status" aria-live="polite"></p>
+          <ul id="attention" class="attention"></ul>
+          <div class="run-actions">
+            <button type="button" id="runResume" hidden>Resume</button>
+            <button type="button" id="runStop" class="ghost" hidden>Stop run</button>
+          </div>
+          <a id="runLink" class="run-link" target="_blank" rel="noopener noreferrer" hidden>Open in Temporal</a>
+        </div>
         <div class="side-block">
           <h2>Agents</h2>
           <ul id="roster" class="roster"></ul>

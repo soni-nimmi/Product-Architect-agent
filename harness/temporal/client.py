@@ -96,3 +96,22 @@ async def skip_agent(run_id: str, agent_id: str) -> WorkflowHandle:
 
 async def stop_run(run_id: str) -> WorkflowHandle:
     return await signal_run(run_id, "stop")
+
+
+async def resume_or_restart_workflow(run_id: str, workspace: Path | str) -> WorkflowHandle:
+    """Signal a paused run; if the workflow already closed, start it again from its checkpoint."""
+    try:
+        return await resume_pipeline_workflow(run_id)
+    except Exception as exc:
+        if "already completed" not in str(exc) and "not found" not in str(exc).lower():
+            raise
+        from harness.checkpoints import CheckpointStore
+
+        stage = CheckpointStore(Path(workspace), run_id).load_stage()
+        if stage is None:
+            raise
+        _, handle = await start_pipeline_workflow(
+            user_message=stage.get("user_message") or "",
+            workspace=workspace, run_id=run_id, resume=True,
+        )
+        return handle
