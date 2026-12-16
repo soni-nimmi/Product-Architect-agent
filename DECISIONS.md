@@ -102,3 +102,9 @@ Every decision made while building this project, with the reason. Newest entries
 | D-096 | Orchestrator has two modes. Route runs first. A `reconciler` stage runs before the Coder when 2 or more PRDs exist. | Reference orchestrator reconciles PRDs; skipping it for one PRD saves model credits. | 26 |
 | D-097 | Run order: product, web-fetching, data, backend, frontend, qa, refactoring, reconciler, coder. | Backend needs the Data and Integration PRDs; QA and Refactoring need the others. | 26 |
 | D-098 | Add a tool ledger (`ledger.jsonl`, input hash only), `CheckpointStore.summary()`, and coder CLI `--run-id/--resume/--summary`. | Reference phases 1 and 3; audit without storing file contents or secrets. | 26 |
+| D-099 | Replace `AgentPipelineWorkflow` with `RunWorkflow` + child `AgentWorkflow` per agent. | Reference phase 5; each agent has its own history, status, and retry. | 27 |
+| D-100 | Four PRD waves instead of the reference's single parallel stage 2: web-fetching + data-modeling, then backend + frontend. | Backend reads the Data and Integration PRDs, so it must start after them. | 27 |
+| D-101 | A failed agent moves the run to `needs_attention`; it does not fail the run. The run waits for `retry_agent`, `skip_agent` or `stop`. | Reference decision 4; a failed agent should not throw away the finished PRDs. | 27 |
+| D-102 | `retry_agent` continues a saved turn only if it stopped mid-run (`in_progress`, `paused_billing`); a finished turn is cleared. | A finished turn (max_turns, missing PRD) would end the same way again. | 27 |
+| D-103 | A skipped agent is written to `live/skipped-agents.md`, and the reconciler logs it as a gap. | Reference: a skipped agent is recorded as a conflict in the reconciliation. | 27 |
+| D-104 | Stage table lives in a pure module (`harness/stage_table.py`). | The workflow sandbox cannot import `harness.runners`. | 27 |

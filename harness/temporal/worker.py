@@ -15,15 +15,18 @@ from concurrent.futures import ThreadPoolExecutor
 from temporalio.worker import Worker
 
 from harness.temporal.activities import (
+    collect_prd,
     emit_pipeline_event,
     mark_idle_agents,
     pipeline_bootstrap,
+    record_skip,
+    reopen_agent,
     resolve_follow_on_activity,
     run_named_agent_activity,
     save_stage_activity,
 )
 from harness.temporal.client import TASK_QUEUE, connect_client
-from harness.temporal.workflow import AgentPipelineWorkflow
+from harness.temporal.workflow import AgentWorkflow, RunWorkflow
 
 
 async def run_worker() -> None:
@@ -33,7 +36,7 @@ async def run_worker() -> None:
     worker = Worker(
         client,
         task_queue=TASK_QUEUE,
-        workflows=[AgentPipelineWorkflow],
+        workflows=[RunWorkflow, AgentWorkflow],
         activities=[
             pipeline_bootstrap,
             run_named_agent_activity,
@@ -41,6 +44,9 @@ async def run_worker() -> None:
             save_stage_activity,
             emit_pipeline_event,
             mark_idle_agents,
+            reopen_agent,
+            collect_prd,
+            record_skip,
         ],
         activity_executor=executor,
     )

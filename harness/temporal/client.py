@@ -36,13 +36,13 @@ async def start_pipeline_workflow(
     max_tokens: int = 2500,
     resume: bool = False,
 ) -> tuple[str, WorkflowHandle]:
-    """Start AgentPipelineWorkflow; workflow id == run_id."""
-    from harness.temporal.workflow import AgentPipelineWorkflow
+    """Start RunWorkflow (stages + one child AgentWorkflow per agent); workflow id == run_id."""
+    from harness.temporal.workflow import RunWorkflow
 
     run_id = run_id or new_run_id()
     client = await connect_client()
     handle = await client.start_workflow(
-        AgentPipelineWorkflow.run,
+        RunWorkflow.run,
         {
             "user_message": user_message,
             "workspace": str(workspace),
@@ -60,17 +60,39 @@ async def start_pipeline_workflow(
 
 async def resume_pipeline_workflow(run_id: str) -> WorkflowHandle:
     """Signal a paused workflow to continue after billing top-up."""
-    from harness.temporal.workflow import AgentPipelineWorkflow
+    from harness.temporal.workflow import RunWorkflow
 
     client = await connect_client()
     handle = client.get_workflow_handle(run_id)
-    await handle.signal(AgentPipelineWorkflow.resume_after_billing)
+    await handle.signal(RunWorkflow.resume_after_billing)
     return handle
 
 
 async def query_pipeline_snapshot(run_id: str) -> dict[str, Any]:
-    from harness.temporal.workflow import AgentPipelineWorkflow
+    from harness.temporal.workflow import RunWorkflow
 
     client = await connect_client()
     handle = client.get_workflow_handle(run_id)
-    return await handle.query(AgentPipelineWorkflow.snapshot)
+    return await handle.query(RunWorkflow.snapshot)
+
+
+async def signal_run(run_id: str, signal: str, *args: str) -> WorkflowHandle:
+    """Send retry_agent(name), skip_agent(name) or stop to a run."""
+    if signal not in ("retry_agent", "skip_agent", "stop", "resume_after_billing"):
+        raise ValueError(f"Unknown run signal: {signal}")
+    client = await connect_client()
+    handle = client.get_workflow_handle(run_id)
+    await handle.signal(signal, *args)
+    return handle
+
+
+async def retry_agent(run_id: str, agent_id: str) -> WorkflowHandle:
+    return await signal_run(run_id, "retry_agent", agent_id)
+
+
+async def skip_agent(run_id: str, agent_id: str) -> WorkflowHandle:
+    return await signal_run(run_id, "skip_agent", agent_id)
+
+
+async def stop_run(run_id: str) -> WorkflowHandle:
+    return await signal_run(run_id, "stop")

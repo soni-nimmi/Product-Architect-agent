@@ -106,6 +106,8 @@ def run_reconciler(
         "Read ALL of these PRDs completely, then find every disagreement and resolve it "
         f"with the rules in your prompt:\n{listing}\n"
         "Also read `architecture.md` (hard constraint) and `live/plan.md` if present.\n"
+        "If `live/skipped-agents.md` exists, an agent was skipped: log each one in "
+        "`reconciled/conflicts.md` as a gap.\n"
         "Write `reconciled/spec.md`, `reconciled/conflicts.md`, `reconciled/open-questions.md` "
         "and `reconciled/handoff/coder.md`. Overwrite them if they exist. "
         "Do not edit the source PRDs. Do not write code.\n"

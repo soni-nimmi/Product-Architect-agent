@@ -99,15 +99,17 @@ def run_named_agent_activity(payload: dict[str, Any]) -> dict[str, Any]:
     agent_id = str(payload["agent_id"])
     store = CheckpointStore(workspace, run_id)
 
-    pending = list(payload.get("pending") or [])
-    completed = list(payload.get("completed") or [])
-    store.save_stage({
-        "user_message": payload["user_message"],
-        "completed_agents": completed,
-        "pending_agents": pending,
-        "current_agent": agent_id,
-        "status": "in_progress",
-    })
+    # Parallel children do not write stage.json (RunWorkflow does, after each stage).
+    if "completed" in payload or "pending" in payload:
+        store.save_stage({
+            "user_message": payload["user_message"],
+            "completed_agents": list(payload.get("completed") or []),
+            "pending_agents": list(payload.get("pending") or []),
+            "current_agent": agent_id,
+            "status": "in_progress",
+        })
+    if payload.get("fresh"):
+        store.clear_turn(agent_id)
 
     def on_event(event: dict[str, Any]) -> None:
         event = {**event, "run_id": run_id}
@@ -190,3 +192,61 @@ def mark_idle_agents(payload: dict[str, Any]) -> None:
                 "reason": "Not selected for this request",
                 "run_id": run_id,
             })
+
+
+RESUMABLE_TURN_STATES = ("in_progress", "paused_billing")
+
+
+@activity.defn(name="reopen_agent")
+def reopen_agent(payload: dict[str, Any]) -> dict[str, Any]:
+    """Decide how to retry a failed agent: continue its saved state or start fresh.
+
+    A saved turn that stopped mid-run (in_progress or paused_billing) is continued.
+    A finished turn (failed, max_turns, missing PRD) cannot make progress again, so
+    its saved messages are cleared and the agent starts over.
+    """
+    store = CheckpointStore(Path(payload["workspace"]), str(payload["run_id"]))
+    agent_id = str(payload["agent_id"])
+    saved = store.load_turn(agent_id)
+    if saved and saved.get("status") in RESUMABLE_TURN_STATES:
+        return {"resume": True, "fresh": False, "from_turn": saved.get("turn")}
+    store.clear_turn(agent_id)
+    return {"resume": False, "fresh": True, "from_turn": 0}
+
+
+@activity.defn(name="collect_prd")
+def collect_prd(payload: dict[str, Any]) -> dict[str, Any]:
+    """Snapshot a finished agent's PRD into live/runs/<run_id>/prds/<name>.v<N>.md."""
+    from agent_tools import PRD_OUTPUTS
+
+    workspace = Path(payload["workspace"])
+    run_id = str(payload["run_id"])
+    agent_id = str(payload["agent_id"])
+    rel = PRD_OUTPUTS.get(agent_id)
+    if rel is None or not (workspace / rel).is_file():
+        return {"collected": False, "path": rel}
+    dest_dir = CheckpointStore(workspace, run_id).root / "prds"
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    stem = Path(rel).stem
+    version = len(list(dest_dir.glob(f"{stem}.v*.md"))) + 1
+    dest = dest_dir / f"{stem}.v{version}.md"
+    dest.write_bytes((workspace / rel).read_bytes())
+    return {"collected": True, "path": rel, "artifact": dest.relative_to(workspace).as_posix(),
+            "version": version}
+
+
+@activity.defn(name="record_skip")
+def record_skip(payload: dict[str, Any]) -> dict[str, Any]:
+    """Remember an agent the user chose to skip, so the reconciler logs it as a gap."""
+    workspace = Path(payload["workspace"])
+    agent_id = str(payload["agent_id"])
+    reason = str(payload.get("reason") or "failed and was skipped by the user")
+    path = workspace / "live" / "skipped-agents.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    existing = path.read_text(encoding="utf-8") if path.is_file() else (
+        "# Skipped agents\n\nThese agents did not write a PRD. Log each as a gap.\n\n"
+    )
+    line = f"- {agent_id}: {reason}\n"
+    if line not in existing:
+        path.write_text(existing + line, encoding="utf-8")
+    return {"path": "live/skipped-agents.md", "agent_id": agent_id}

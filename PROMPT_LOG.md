@@ -394,3 +394,23 @@ Reference 21: Phase 4 of the Temporal plan
 - `tests/test_prd_agents.py`; suite **138 passed**
 
 **Status:** Done.
+
+## Prompt 27: Start phase 5
+
+**User request (verbatim):**
+> Start phase 5
+
+**Interpretation:** Phase 5 of the reference Temporal plan (swapravo/coding_agent `docs/TEMPORAL_PLAN.md`): `RunWorkflow` with stages, parallel child workflows, `needs_attention`, and signals.
+
+**Output:**
+- `harness/stage_table.py`: pure stage table. Stage 0 orchestrator, 1 product, 2 web-fetching + data-modeling, 3 backend + frontend, 4 qa + refactoring, 5 reconciler, 6 coder
+- `harness/temporal/workflow.py`: `RunWorkflow` (replaces `AgentPipelineWorkflow`) runs one child `AgentWorkflow` per agent, agents of a stage at the same time
+- A failed agent does not cancel its siblings. After the stage the run enters `needs_attention` and waits for `retry_agent(name)`, `skip_agent(name)` or `stop`. A retry runs that agent alone
+- `resume_after_billing` on the run is passed to every paused child; `stop` reaches paused children
+- New activities: `reopen_agent` (continue the saved turn, or start fresh), `collect_prd` (versioned PRD snapshot under `live/runs/<id>/prds/`), `record_skip` (`live/skipped-agents.md`, read by the reconciler)
+- `client.py`: `retry_agent`, `skip_agent`, `stop_run`; worker registers both workflows and the new activities
+- `tests/test_run_workflow.py`: 14 tests (parallel waves proved with a barrier, retry alone, retry continues saved state, skip, stop, billing pause and one resume for two paused agents). Suite **150 passed**
+- Live on the local Temporal server: a failed agent moved the run to `needs_attention` and `skip_agent` finished it; a real OpenRouter 402 paused the child, `resume_after_billing` reached it, and `stop` ended the run
+- Not done (phase 6): page controls for Retry / Skip, and the web server starting the workflows instead of threads
+
+**Status:** Done. A full live completion still needs OpenRouter credits (balance is negative).

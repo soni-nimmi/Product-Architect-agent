@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 from harness.runners import RUNNERS
+from harness.stage_table import CANONICAL_ORDER, group_stages  # noqa: F401
 
 # Canonical run order after the orchestrator's route step:
 # PRD agents first (each writes one PRD), then the reconcile step, then the coder.
@@ -66,7 +67,7 @@ def with_reconcile(agents: list[str]) -> list[str]:
     or more PRDs to merge, and only when a coder follows.
     """
     wanted = set(agents)
-    ordered = [a for a in PRD_AGENTS if a in wanted]
+    ordered = [a for a in CANONICAL_ORDER if a in wanted and a in PRD_AGENTS]
     if CODER in wanted:
         if len(ordered) >= 2:
             ordered.append(RECONCILER)

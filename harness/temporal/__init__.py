@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 __all__ = [
-    "AgentPipelineWorkflow",
+    "RunWorkflow",
     "TASK_QUEUE",
     "connect_client",
     "resume_pipeline_workflow",
@@ -19,10 +19,10 @@ __all__ = [
 
 
 def __getattr__(name: str) -> Any:
-    if name == "AgentPipelineWorkflow":
-        from .workflow import AgentPipelineWorkflow
+    if name == "RunWorkflow":
+        from .workflow import RunWorkflow
 
-        return AgentPipelineWorkflow
+        return RunWorkflow
     if name in (
         "TASK_QUEUE",
         "connect_client",

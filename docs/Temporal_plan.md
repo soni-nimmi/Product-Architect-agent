@@ -8,13 +8,43 @@ tests exercise without a Temporal server).
 
 | Temporal concept | Code |
 |---|---|
-| Workflow | `harness.temporal.workflow.AgentPipelineWorkflow` |
+| Run workflow (stages) | `harness.temporal.workflow.RunWorkflow` |
+| Child workflow per agent | `harness.temporal.workflow.AgentWorkflow` (id `<run_id>:<agent>:<attempt>`) |
 | Activity per agent | `run_named_agent_activity` → `harness.runners.run_named_agent` |
 | Inputs / outputs | `RunContext.to_dict()` / `AgentResult.to_dict()` |
 | Heartbeat | activity heartbeats on each plan/act/observe event |
-| Billing pause | workflow waits on signal `resume_after_billing` |
+| Billing pause | the child waits on signal `resume`; one `resume_after_billing` on the run passes it to every paused agent |
+| Failed agent | run moves to `needs_attention`; signals `retry_agent(name)`, `skip_agent(name)`, `stop` |
 | Workflow id | `run_id` |
 | Live UI events | `live/runs/<run_id>/events.jsonl` (SSE tails the file) |
+
+## Stages (phase 5)
+
+`RunWorkflow` runs the stages from `harness/stage_table.py`. Agents in one stage run
+at the same time, one child `AgentWorkflow` each. The next stage starts when all of them
+are done.
+
+| Stage | Agents |
+|---|---|
+| 0 | orchestrator (route) |
+| 1 | product-architect-designer |
+| 2 | web-fetching, data-modeling |
+| 3 | backend, frontend |
+| 4 | qa, refactoring |
+| 5 | reconciler |
+| 6 | coder |
+
+- An agent that fails does not cancel its siblings. The run waits for the whole stage,
+  then enters `needs_attention` and emits `pipeline_paused` with `reason: "attention"`.
+- `retry_agent(name)` runs that agent alone. It continues the saved turn checkpoint when the
+  turn stopped in the middle (`reopen_agent`), and starts fresh when the turn already ended.
+- `skip_agent(name)` records the agent in `live/skipped-agents.md`; the reconciler logs it as a gap.
+- `stop` ends the run (`status: "stopped"`) and reaches paused children.
+- Each finished PRD is copied to `live/runs/<run_id>/prds/<name>.v<N>.md` (`collect_prd`).
+- The query `snapshot` shows `status`, `stage`, `agents`, `needs_attention`, `paused_agents`.
+
+Signals from Python: `harness.temporal.client.retry_agent / skip_agent / stop_run`.
+The page controls for these signals are phase 6.
 
 ## Run locally
 
