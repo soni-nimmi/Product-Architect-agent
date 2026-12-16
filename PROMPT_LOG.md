@@ -449,3 +449,20 @@ Reference 21: Phase 4 of the Temporal plan
 **Live check (browser, local Temporal):** failure shows Retry / Skip / Stop; Retry starts a new attempt; Skip completes the run; worker killed shows "Worker offline", and the run is intact when the worker returns; Stop ends the workflow.
 
 **Status:** Done, with one gap. The real 402 "Paused" then Resume flow was not seen live because the account has credits again. The unit tests cover it. The browser tool also replayed earlier clicks on later page loads. A fetch hook on the page showed the page itself sent no requests, so I treated it as a test-tool artifact.
+
+## Prompt 30: Run the security scan
+
+**User request (verbatim):**
+> Run the security scan
+
+**Output:**
+- TLS to `https://temp.mgraph.dev/mcp` now verifies (earlier RateGain CA failure is gone). Connected to MCP `vulnerability-scanner` v1.30.0
+- Sampling was not available from this agent, so used `get_review_plan` → review → `submit_findings` on 10 security-sensitive Python files
+- Accepted findings (scanner `complete: true`):
+  - `webapp.py`: 5× `missing_auth` (CWE-862) — `/api/runs`, `/events`, `/control`, `/chat`, `/resume` have no auth
+  - `harness/checkpoints.py`: 2× `path_traversal` (CWE-22) — `run_id` and `agent_id` join into paths with no confinement (`../` escapes)
+  - `harness/llm_client.py`: 1× `other` — `OPENROUTER_SSL_VERIFY=0` disables TLS verification
+  - Clean (0 findings): `workspace.py`, `write_file.py`, `read_file.py`, `web_search.py`, `activities.py`, `client.py`, `pipeline.py`
+- Did not change product code or add the MCP to `~/.cursor/mcp.json` (ran over HTTP for this scan only)
+
+**Status:** Done. Findings reported; no fixes applied unless asked.

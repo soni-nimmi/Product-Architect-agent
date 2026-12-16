@@ -116,3 +116,5 @@ Every decision made while building this project, with the reason. Newest entries
 | D-110 | Run ids are validated against `^[A-Za-z0-9_-]{4,64}$` on every route. | A run id becomes a folder name; it must not escape the workspace. | 29 |
 | D-111 | The status query times out after 5 seconds and the page shows "Worker offline". | A query without a worker waits for the RPC deadline, and the page polls every 2 seconds. | 29 |
 | D-112 | A failed model call emits an `error` event with the message. | The panel only said `error:unexpected`; the real cause (a 404 for a removed model) was hidden. | 29 |
+| D-113 | Run the mgraph vulnerability scanner over HTTP (`get_review_plan` + `submit_findings`) instead of adding it to Cursor MCP config for this one scan. | TLS now verifies; sampling is unavailable here; HTTP is enough to finish the review. | 30 |
+| D-114 | Do not fix scanner findings in the same turn as the scan. | The user asked to run the scan, not to remediate. | 30 |
