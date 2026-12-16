@@ -341,3 +341,56 @@ A record of every user prompt in this project and what was produced for it. Newe
 - Suite **82 passed**
 
 **Status:** Done, blocked on provider credits for a full live completion.
+
+## Prompt 25: Match the swapravo/coding_agent PROMPT_LOG
+
+**User request (verbatim):**
+> ensure you have the prompts and everthing as per this https://github.com/swapravo/coding_agent/blob/main/PROMPT_LOG.md
+
+**Output:**
+- Audited this repo against the reference log. Gaps: no web-fetching or refactoring prompt or runner; specialist agents wrote code and were not PRD-only; prompts were not in ASD-STE100; no tool ledger, run summary, or CLI resume
+- Asked whether to follow the reference on PRD-only and ASD-STE100; the question was cancelled and the next prompt (26) settled the scope
+
+**Status:** Superseded by Prompt 26.
+
+## Prompt 26: Use only the shared prompts, keep logging in this repo
+
+**User request (verbatim):**
+> one think keep in mind only consider the propmts from above shared but keep updating into my repo - https://github.com/soni-nimmi/Product-Architect-agent/blob/main/PROMPT_LOG.md
+
+**Interpretation:** The prompts from the reference log are the spec. Adopt them here. Keep this repo's `PROMPT_LOG.md` and `DECISIONS.md` as the record.
+
+**Reference prompts adopted (verbatim, from swapravo/coding_agent PROMPT_LOG.md):**
+
+Reference 3: PRD-only output and ASD-STE100 writing
+> one change -- we dont want the agents to write the code -- we want them to output just very well defined Prds.
+>
+> for the prompts, please follow asd-ste100 writing scheme.
+
+Reference 4: all seven agents output PRDs only
+> yes all seven do, flesh it out.
+
+Reference 18: Temporal plan phase 1 (state file and resume)
+> proceed
+
+Reference 20: Phase 3 of the Temporal plan
+> Start phase 3
+
+Reference 21: Phase 4 of the Temporal plan
+> Start phase 4
+
+**Reference items we already had (no change):** tools read/write/web_search (refs 5, our prompt 9), getdesign replacing impeccable (ref 8, our 11), Graphify and watch for all agents (refs 10-12, our 12-15), live runs on OpenRouter (refs 13-14, our 16-17), live agent UI (ref 15, our 18), `architecture.md` with Celery+Redis (ref 16, our 19), Temporal plan, install and live run (refs 17, 19, our 21-24).
+
+**Output:**
+- All nine prompts rewritten in ASD-STE100 with a short sentence limit (25 words) that a test enforces
+- New prompts: `prompts/web-fetching-agent.md` (Integration PRD), `prompts/refactoring-agent.md` (Refactoring PRD)
+- Seven specialist agents write one PRD each under `prds/` and no code: Product, Integration, Data, Backend, Frontend, Test, Refactoring. The Coder is the only agent that writes code
+- Write scope is enforced in code (`agent_tools.WRITE_SCOPES`, `make_scoped_write_file`), not only in the prompt
+- `harness/runners/prd_agent.py` (one generic PRD runner), runners for `web-fetching` and `refactoring`; a PRD agent that ends without its PRD fails with `missing_prd`
+- Orchestrator prompt has two modes: route (plan) and reconcile. New `reconciler` stage merges the PRDs before the coder when there are two or more PRDs
+- `stage_logic.with_reconcile`: canonical order PRD agents, reconciler, coder; the in-process pipeline and the Temporal workflow both use it
+- Coder reads `reconciled/spec.md` and every PRD in `prds/` and builds tests from the Test PRD
+- Tool ledger `live/runs/<id>/ledger.jsonl`, `CheckpointStore.summary()`, and `python -m harness.coder --run-id … [--resume|--summary]` (reference phase 1, 3)
+- `tests/test_prd_agents.py`; suite **138 passed**
+
+**Status:** Done.

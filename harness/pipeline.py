@@ -17,8 +17,7 @@ from harness.runners import RUNNERS  # mutated in tests; same object as runners.
 from harness.runners import run_named_agent
 from harness.runners._common import ensure_architecture
 from harness.stage_logic import (
-    agents_from_plan as _agents_from_plan,
-    default_follow_on as _default_follow_on,
+    resolve_follow_on as _resolve_follow_on,
     wants_code as _wants_code,
 )
 
@@ -26,12 +25,15 @@ EventFn = Callable[[dict[str, Any]], None]
 
 AGENT_ROSTER = [
     {"id": "orchestrator", "label": "Orchestrator", "role": "Reconcile & route"},
-    {"id": "product-architect-designer", "label": "Product Architect", "role": "Brief & UX"},
-    {"id": "data-modeling", "label": "Data Modeling", "role": "SQL schema"},
-    {"id": "backend", "label": "Backend", "role": "APIs & services"},
-    {"id": "frontend", "label": "Frontend", "role": "UI & UX"},
+    {"id": "product-architect-designer", "label": "Product Architect", "role": "Product PRD"},
+    {"id": "web-fetching", "label": "Web Fetching", "role": "Integration PRD"},
+    {"id": "data-modeling", "label": "Data Modeling", "role": "Data PRD"},
+    {"id": "backend", "label": "Backend", "role": "Backend PRD"},
+    {"id": "frontend", "label": "Frontend", "role": "Frontend PRD"},
+    {"id": "qa", "label": "QA", "role": "Test PRD"},
+    {"id": "refactoring", "label": "Refactoring", "role": "Refactoring PRD"},
+    {"id": "reconciler", "label": "Reconciler", "role": "Merge PRDs"},
     {"id": "coder", "label": "Coder", "role": "Write code"},
-    {"id": "qa", "label": "QA", "role": "Tests"},
 ]
 
 def _emit(on_event: EventFn | None, event: dict[str, Any]) -> None:
@@ -220,9 +222,8 @@ def run_live_pipeline(
 
         completed.append(agent_id)
         if agent_id == "orchestrator":
-            follow = _agents_from_plan(workspace) or _default_follow_on(message)
-            for nxt in follow:
-                if nxt not in completed and nxt not in pending and nxt in RUNNERS:
+            for nxt in _resolve_follow_on(workspace, message, completed):
+                if nxt not in pending:
                     pending.append(nxt)
 
         _save_stage(

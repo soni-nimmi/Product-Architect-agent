@@ -20,9 +20,13 @@ def run_coder_agent(
     workspace = ctx.workspace
     specs = list(ctx.input_paths)
     if not specs:
-        for candidate in ("live/prd.md", "reconciled/spec.md"):
-            if (workspace / candidate).is_file():
-                specs.append(candidate)
+        if (workspace / "reconciled" / "spec.md").is_file():
+            specs.append("reconciled/spec.md")
+        prd_dir = workspace / "prds"
+        if prd_dir.is_dir():
+            specs.extend(sorted(p.relative_to(workspace).as_posix() for p in prd_dir.glob("*.md")))
+        if not specs and (workspace / "live" / "prd.md").is_file():
+            specs.append("live/prd.md")
     if not specs:
         (workspace / "live").mkdir(parents=True, exist_ok=True)
         (workspace / "live" / "prd.md").write_text(
@@ -46,7 +50,8 @@ def run_coder_agent(
         meta=ctx.meta,
     )
     task = (
-        "Implement the specification completely, including tests.\n"
+        "Implement the specification completely, including tests (build them from the "
+        "Test PRD `prds/test-prd.md` when it exists). The reconciled spec wins over any PRD.\n"
         f"Read these files first:\n{listing(specs)}\n"
         "Also read repository `architecture.md` (module layout, no ORM, Celery+Redis for tasks). "
         "Prefer find for discovery. Write code under the workspace root (not inside prompts/). "

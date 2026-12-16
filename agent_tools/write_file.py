@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .base import Tool, ToolError, require_str
-from .workspace import resolve_in_workspace
+from .workspace import resolve_in_workspace, workspace_root
 
 MAX_CONTENT_BYTES = 1024 * 1024
 
@@ -97,6 +97,35 @@ def _write_file(tool_input: dict[str, Any]) -> str:
     lines = content.count("\n") + (1 if content and not content.endswith("\n") else 0)
     verb = "Overwrote" if existed else "Created"
     return f"{verb} '{raw_path}' ({lines} lines, {len(data):,} bytes)."
+
+
+def make_scoped_write_file(allowed: tuple[str, ...]) -> Tool:
+    """write_file limited to exact paths, or folders when the entry ends with '/'.
+
+    PRD-only agents get this tool so the code, not only the prompt, stops them
+    from writing anything except their own PRD.
+    """
+    allowed = tuple(a.replace("\\", "/") for a in allowed)
+
+    def handler(tool_input: dict[str, Any]) -> str:
+        raw_path = require_str(tool_input, "path")
+        resolved = resolve_in_workspace(raw_path)
+        rel = resolved.relative_to(workspace_root()).as_posix()
+        ok = any(rel.startswith(a) if a.endswith("/") else rel == a for a in allowed)
+        if not ok:
+            raise ToolError(
+                f"You may not write '{raw_path}'. This agent writes PRDs only. "
+                f"Allowed paths: {', '.join(allowed)}. Write the requirement in your PRD "
+                "and let the Coder agent build it."
+            )
+        return _write_file(tool_input)
+
+    return Tool(
+        name="write_file",
+        description=DESCRIPTION + f"\n\nScope for this agent: {', '.join(allowed)} only.",
+        input_schema=INPUT_SCHEMA,
+        handler=handler,
+    )
 
 
 WRITE_FILE = Tool(

@@ -1,4 +1,9 @@
-"""One runner per agent — same RunContext → AgentResult contract."""
+"""One runner per agent — same RunContext → AgentResult contract.
+
+PRD-only agents (everything except the orchestrator and the coder) share
+`prd_agent.run_prd_agent`. The orchestrator routes at the start and reconciles
+the PRDs before the coder runs. The coder is the only agent that writes code.
+"""
 
 from __future__ import annotations
 
@@ -10,20 +15,25 @@ from .backend import run_backend
 from .coder import run_coder_agent
 from .data_modeling import run_data_modeling
 from .frontend import run_frontend
-from .orchestrator import run_orchestrator
+from .orchestrator import run_orchestrator, run_reconciler
 from .product_architect import run_product_architect
 from .qa import run_qa
+from .refactoring import run_refactoring
+from .web_fetching import run_web_fetching
 
 EventFn = Callable[[dict[str, Any]], None]
 
 RUNNERS: dict[str, Callable[..., AgentResult]] = {
     "orchestrator": run_orchestrator,
     "product-architect-designer": run_product_architect,
+    "web-fetching": run_web_fetching,
     "data-modeling": run_data_modeling,
     "backend": run_backend,
     "frontend": run_frontend,
-    "coder": run_coder_agent,
     "qa": run_qa,
+    "refactoring": run_refactoring,
+    "reconciler": run_reconciler,
+    "coder": run_coder_agent,
 }
 
 
@@ -57,4 +67,7 @@ __all__ = [
     "run_orchestrator",
     "run_product_architect",
     "run_qa",
+    "run_reconciler",
+    "run_refactoring",
+    "run_web_fetching",
 ]

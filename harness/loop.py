@@ -213,6 +213,12 @@ def run_agent(
                 outcome = tool.run(tool_input)
                 outcome_text, is_error = outcome.content, outcome.is_error
             calls.append((name, is_error))
+            if checkpoint is not None:
+                checkpoint.append_ledger(
+                    agent_id=agent, turn=turn, tool=name,
+                    tool_input=tool_input if isinstance(tool_input, dict) else {},
+                    is_error=is_error,
+                )
             emit({
                 "type": "tool", "agent": agent, "turn": turn,
                 "name": name, "input": tool_input, "is_error": is_error,

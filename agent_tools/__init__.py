@@ -12,7 +12,7 @@ from .ast_tools import AST_EDIT, AST_OUTLINE
 from .graphify_tools import FIND, GRAPHIFY_BUILD
 from .read_file import READ_FILE
 from .web_search import make_web_search_tool
-from .write_file import WRITE_FILE
+from .write_file import WRITE_FILE, make_scoped_write_file
 
 # Agents that already have (or will have) a prompt under prompts/.
 KNOWN_AGENTS = (
@@ -26,6 +26,25 @@ KNOWN_AGENTS = (
     "qa",
     "coder",
 )
+
+
+# PRD-only agents: each writes exactly one PRD file (ASD-STE100 prompts, no code).
+PRD_OUTPUTS = {
+    "product-architect-designer": "prds/product-prd.md",
+    "data-modeling": "prds/data-prd.md",
+    "backend": "prds/backend-prd.md",
+    "frontend": "prds/frontend-prd.md",
+    "web-fetching": "prds/integration-prd.md",
+    "refactoring": "prds/refactoring-prd.md",
+    "qa": "prds/test-prd.md",
+}
+
+# Where each non-coder agent may write. The Coder is the only agent without a scope.
+WRITE_SCOPES = {
+    **{agent: (path,) for agent, path in PRD_OUTPUTS.items()},
+    "orchestrator": ("live/", "reconciled/"),
+    "reconciler": ("reconciled/",),
+}
 
 
 def shared_tools() -> list[Tool]:
@@ -58,7 +77,18 @@ def tools_for_agent(agent: str) -> list[Tool]:
     name = (agent or "").strip().lower().replace("_", "-")
     if name == "coder":
         return coder_tools()
-    return default_tools()
+    scope = WRITE_SCOPES.get(name)
+    if scope is None:
+        return default_tools()
+    tools = [
+        READ_FILE,
+        make_scoped_write_file(scope),
+        *shared_tools(),
+        make_web_search_tool(),
+    ]
+    if name == "refactoring":
+        tools.append(AST_OUTLINE)
+    return tools
 
 
 def assert_has_graphify(tools: list[Tool]) -> None:
@@ -75,6 +105,9 @@ __all__ = [
     "FIND",
     "GRAPHIFY_BUILD",
     "KNOWN_AGENTS",
+    "PRD_OUTPUTS",
+    "WRITE_SCOPES",
+    "make_scoped_write_file",
     "assert_has_graphify",
     "coder_tools",
     "shared_tools",

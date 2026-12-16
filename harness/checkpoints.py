@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import time
 import uuid
 from pathlib import Path
 from typing import Any
@@ -82,6 +84,70 @@ class CheckpointStore:
         path = self.turn_path(agent_id)
         if path.is_file():
             path.unlink()
+
+    # ---- tool ledger (append-only audit of every tool call) ----
+
+    @property
+    def ledger_path(self) -> Path:
+        return self.root / "ledger.jsonl"
+
+    def append_ledger(
+        self,
+        *,
+        agent_id: str,
+        turn: int,
+        tool: str,
+        tool_input: dict[str, Any],
+        is_error: bool,
+    ) -> None:
+        raw = json.dumps(tool_input, sort_keys=True, default=str)
+        entry = {
+            "ts": round(time.time(), 3),
+            "run_id": self.run_id,
+            "agent": agent_id,
+            "turn": turn,
+            "tool": tool,
+            "input_sha256": hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16],
+            "path": tool_input.get("path") if isinstance(tool_input, dict) else None,
+            "is_error": is_error,
+        }
+        with self.ledger_path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(entry) + "\n")
+
+    def read_ledger(self) -> list[dict[str, Any]]:
+        if not self.ledger_path.is_file():
+            return []
+        return [
+            json.loads(line)
+            for line in self.ledger_path.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+
+    # ---- run summary (stage + artifacts that exist on disk) ----
+
+    def summary(self) -> dict[str, Any]:
+        stage = self.load_stage() or {}
+        artifacts: dict[str, list[str]] = {}
+        for turn_file in sorted(self.turns_dir.glob("*.json")):
+            data = self._read_json(turn_file) or {}
+            artifacts[data.get("agent", turn_file.stem)] = [
+                c["name"] for c in data.get("tool_calls", [])
+            ]
+        prds = sorted(
+            p.relative_to(self.workspace).as_posix()
+            for p in (self.workspace / "prds").glob("*.md")
+        ) if (self.workspace / "prds").is_dir() else []
+        ledger = self.read_ledger()
+        return {
+            "run_id": self.run_id,
+            "status": stage.get("status"),
+            "completed": stage.get("completed", []),
+            "pending": stage.get("pending", []),
+            "prds": prds,
+            "tool_calls": len(ledger),
+            "tool_errors": sum(1 for e in ledger if e["is_error"]),
+            "agents": artifacts,
+        }
 
     # ---- helpers ----
 

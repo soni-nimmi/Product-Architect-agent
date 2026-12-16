@@ -94,3 +94,11 @@ Every decision made while building this project, with the reason. Newest entries
 | D-088 | `run_named_agent_activity` catches runner exceptions and returns a failed (or `paused_billing`) result. | An uncaught exception failed the workflow with no event, so the UI waited forever. | 24 |
 | D-089 | The UI tail polls workflow status and ends when the workflow closes or pauses for billing. | Streams must terminate and surface failures instead of hanging. | 24 |
 | D-090 | Worker and web UI must run on one interpreter that has all of `requirements.txt`. | A venv without `anthropic` made every agent activity fail at start. | 24 |
+| D-091 | Follow the reference PROMPT_LOG prompts as the spec; keep logging in this repo's PROMPT_LOG.md and DECISIONS.md. | User: "only consider the prompts from above shared but keep updating into my repo". | 26 |
+| D-092 | Seven specialist agents output PRDs only (`prds/*.md`); only the Coder writes code. | Reference prompts 3 and 4. | 26 |
+| D-093 | All agent prompts use ASD-STE100; a test limits sentences to 25 words. | Reference prompt 3; a test keeps later edits in the style. | 26 |
+| D-094 | PRD-only write scope is enforced by a scoped `write_file` (`WRITE_SCOPES`), not by the prompt alone. | A prompt rule can fail; a model that writes code instead of a PRD would break the PRD-only design. | 26 |
+| D-095 | One generic PRD runner (`prd_agent.py`); a PRD agent that ends without its PRD file fails with `missing_prd`. | Seven agents share the same contract; a missing PRD must not count as success. | 26 |
+| D-096 | Orchestrator has two modes. Route runs first. A `reconciler` stage runs before the Coder when 2 or more PRDs exist. | Reference orchestrator reconciles PRDs; skipping it for one PRD saves model credits. | 26 |
+| D-097 | Run order: product, web-fetching, data, backend, frontend, qa, refactoring, reconciler, coder. | Backend needs the Data and Integration PRDs; QA and Refactoring need the others. | 26 |
+| D-098 | Add a tool ledger (`ledger.jsonl`, input hash only), `CheckpointStore.summary()`, and coder CLI `--run-id/--resume/--summary`. | Reference phases 1 and 3; audit without storing file contents or secrets. | 26 |
