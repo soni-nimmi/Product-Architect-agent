@@ -161,6 +161,12 @@ body {
   color: #06241c;
   font-weight: 600;
   cursor: pointer;
+  white-space: nowrap;
+}
+.composer button.secondary {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--line);
 }
 .composer button:disabled {
   opacity: 0.45;
@@ -170,6 +176,16 @@ body {
   margin: 0 1rem 0.85rem;
   color: var(--muted);
   font-size: 0.8rem;
+}
+.run-meta {
+  font-family: var(--mono);
+  font-size: 0.8rem;
+}
+.roster li.paused .dot {
+  background: var(--warn);
+}
+.roster li.paused {
+  color: var(--warn);
 }
 
 .side {

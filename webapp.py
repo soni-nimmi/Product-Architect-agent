@@ -6,6 +6,8 @@
 
 Opens a ChatGPT-style page that streams agent triggers, tools, and the
 plan → act → observe loop over Server-Sent Events.
+
+Supports pause/resume by run_id when a provider billing error stops a run.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from harness.checkpoints import CheckpointStore
 from harness.llm_client import default_model
 from harness.pipeline import AGENT_ROSTER, run_live_pipeline
 
@@ -28,12 +31,19 @@ ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
 DEFAULT_WS = ROOT / "demos" / "live_ui_workspace"
 
-app = FastAPI(title="Agent Live", version="0.1.0")
+app = FastAPI(title="Agent Live", version="0.2.0")
 app.mount("/static", StaticFiles(directory=WEB), name="static")
 
 
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=8000)
+    max_turns: int = Field(default=10, ge=2, le=30)
+    max_tokens: int = Field(default=2500, ge=500, le=8000)
+    run_id: str | None = None
+
+
+class ResumeRequest(BaseModel):
+    run_id: str = Field(min_length=4, max_length=64)
     max_turns: int = Field(default=10, ge=2, le=30)
     max_tokens: int = Field(default=2500, ge=500, le=8000)
 
@@ -57,41 +67,26 @@ def roster() -> dict:
     }
 
 
+@app.get("/api/runs/{run_id}")
+def get_run(run_id: str) -> dict:
+    store = CheckpointStore(_workspace(), run_id)
+    stage = store.load_stage()
+    if stage is None:
+        raise HTTPException(404, f"Unknown run_id: {run_id}")
+    return stage
+
+
 def _has_creds() -> bool:
     return bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("OPENROUTER_API_KEY"))
 
 
-@app.post("/api/chat")
-def chat(req: ChatRequest) -> StreamingResponse:
-    if not _has_creds():
-        raise HTTPException(
-            503,
-            "Set OPENROUTER_API_KEY or ANTHROPIC_API_KEY before starting a live run.",
-        )
-    message = req.message.strip()
-    if not message:
-        raise HTTPException(400, "Empty message")
-
-    ws = _workspace()
-    ws.mkdir(parents=True, exist_ok=True)
-    os.environ["AGENT_WORKSPACE"] = str(ws)
-
+def _sse_stream(worker_fn) -> StreamingResponse:
     events: queue.Queue[dict | None] = queue.Queue()
 
     def worker() -> None:
         try:
-            events.put({
-                "type": "user",
-                "text": message,
-            })
-            run_live_pipeline(
-                message,
-                workspace=ws,
-                max_turns=req.max_turns,
-                max_tokens=req.max_tokens,
-                on_event=events.put,
-            )
-        except Exception as exc:  # surface to the UI, never kill the server
+            worker_fn(events.put)
+        except Exception as exc:
             events.put({"type": "error", "message": f"{type(exc).__name__}: {exc}"})
         finally:
             events.put(None)
@@ -115,6 +110,74 @@ def chat(req: ChatRequest) -> StreamingResponse:
             "X-Accel-Buffering": "no",
         },
     )
+
+
+@app.post("/api/chat")
+def chat(req: ChatRequest) -> StreamingResponse:
+    if not _has_creds():
+        raise HTTPException(
+            503,
+            "Set OPENROUTER_API_KEY or ANTHROPIC_API_KEY before starting a live run.",
+        )
+    message = req.message.strip()
+    if not message:
+        raise HTTPException(400, "Empty message")
+
+    ws = _workspace()
+    ws.mkdir(parents=True, exist_ok=True)
+    os.environ["AGENT_WORKSPACE"] = str(ws)
+
+    def work(put) -> None:
+        put({"type": "user", "text": message})
+        run_live_pipeline(
+            message,
+            workspace=ws,
+            max_turns=req.max_turns,
+            max_tokens=req.max_tokens,
+            run_id=req.run_id,
+            resume=False,
+            on_event=put,
+        )
+
+    return _sse_stream(work)
+
+
+@app.post("/api/resume")
+def resume(req: ResumeRequest) -> StreamingResponse:
+    if not _has_creds():
+        raise HTTPException(
+            503,
+            "Set OPENROUTER_API_KEY or ANTHROPIC_API_KEY before resuming a run.",
+        )
+    ws = _workspace()
+    store = CheckpointStore(ws, req.run_id)
+    stage = store.load_stage()
+    if stage is None:
+        raise HTTPException(404, f"Unknown run_id: {req.run_id}")
+    if stage.get("status") not in ("paused_billing", "failed", "running"):
+        # Allow resume of paused_billing primarily; also failed for unexpected mid-run kills.
+        if stage.get("status") == "completed":
+            raise HTTPException(409, "Run already completed")
+
+    os.environ["AGENT_WORKSPACE"] = str(ws)
+    user_message = stage.get("user_message") or ""
+
+    def work(put) -> None:
+        put({
+            "type": "user",
+            "text": f"[resume {req.run_id}] {user_message}".strip(),
+        })
+        run_live_pipeline(
+            user_message,
+            workspace=ws,
+            max_turns=req.max_turns,
+            max_tokens=req.max_tokens,
+            run_id=req.run_id,
+            resume=True,
+            on_event=put,
+        )
+
+    return _sse_stream(work)
 
 
 def main() -> None:

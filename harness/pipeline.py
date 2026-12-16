@@ -1,49 +1,51 @@
-"""Live multi-agent pipeline for the demo UI.
+"""Stage-machine multi-agent pipeline with disk checkpoints (pre-Temporal).
 
-Runs a short chain so the UI can show agents lighting up and the
-plan → act → observe loop on real tool calls:
-
-  1. orchestrator  — reads the request, writes a short plan
-  2. product-architect-designer — writes a mini PRD (when useful)
-  3. coder — implements against that PRD (for build/code asks)
-
-Every event is forwarded via on_event with an `agent` field.
+Runs agents as discrete runners. Stage state lives under
+``live/runs/<run_id>/stage.json``; each agent also writes turn checkpoints.
 """
 
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 from typing import Any, Callable
 
-from agent_tools import assert_has_graphify, tools_for_agent
-
+from .checkpoints import CheckpointStore, new_run_id
+from .contract import AgentResult, RunContext
 from .llm_client import default_client, default_model
-from .loop import RunResult, run_agent
-from .prompts import system_prompt_for
+from .runners import RUNNERS, run_named_agent
+from .runners._common import ensure_architecture
 
 EventFn = Callable[[dict[str, Any]], None]
 
 AGENT_ROSTER = [
     {"id": "orchestrator", "label": "Orchestrator", "role": "Reconcile & route"},
     {"id": "product-architect-designer", "label": "Product Architect", "role": "Brief & UX"},
+    {"id": "data-modeling", "label": "Data Modeling", "role": "SQL & schema"},
     {"id": "backend", "label": "Backend", "role": "APIs & services"},
     {"id": "frontend", "label": "Frontend", "role": "UI & UX"},
     {"id": "coder", "label": "Coder", "role": "Write code"},
     {"id": "qa", "label": "QA", "role": "Tests"},
 ]
 
+# Default order when the orchestrator plan is thin.
+_DEFAULT_CODE_STAGES = [
+    "product-architect-designer",
+    "data-modeling",
+    "backend",
+    "frontend",
+    "coder",
+    "qa",
+]
 
 def _wants_code(text: str) -> bool:
     t = text.lower()
-    # Negations first — "do not write code" should not start the coder.
     if re.search(r"\b(do not|don't|dont|no need to)\b.{0,40}\b(code|implement|build)\b", t):
         return False
     keys = (
         "build", "implement", "write code", "write a function", "create a function",
         "python", "function", "api", "endpoint", "script", "write tests",
-        "hello", "greet",
+        "hello", "greet", "booking", "app",
     )
     return any(k in t for k in keys)
 
@@ -51,6 +53,47 @@ def _wants_code(text: str) -> bool:
 def _emit(on_event: EventFn | None, event: dict[str, Any]) -> None:
     if on_event:
         on_event(event)
+
+
+def _parse_plan_agents(workspace: Path) -> list[str]:
+    plan_path = workspace / "live" / "plan.md"
+    if not plan_path.is_file():
+        return []
+    text = plan_path.read_text(encoding="utf-8").lower()
+    ordered: list[str] = []
+    # Prefer explicit ids in plan bullets.
+    for aid in (
+        "product-architect-designer",
+        "data-modeling",
+        "backend",
+        "frontend",
+        "coder",
+        "qa",
+    ):
+        if aid in text and aid not in ordered:
+            ordered.append(aid)
+    # Fuzzy labels
+    fuzzy = [
+        ("architect", "product-architect-designer"),
+        ("data model", "data-modeling"),
+        ("schema", "data-modeling"),
+        ("backend", "backend"),
+        ("frontend", "frontend"),
+        ("coder", "coder"),
+        ("implement", "coder"),
+        ("qa", "qa"),
+        ("test", "qa"),
+    ]
+    for needle, aid in fuzzy:
+        if needle in text and aid not in ordered:
+            ordered.append(aid)
+    return [a for a in ordered if a in RUNNERS]
+
+
+def _default_pending(user_message: str) -> list[str]:
+    if _wants_code(user_message):
+        return list(_DEFAULT_CODE_STAGES)
+    return []
 
 
 def run_live_pipeline(
@@ -62,128 +105,159 @@ def run_live_pipeline(
     max_turns: int = 12,
     max_tokens: int = 2500,
     on_event: EventFn | None = None,
+    run_id: str | None = None,
+    resume: bool = False,
 ) -> dict[str, Any]:
-    """Execute the demo agent chain; returns a summary for the chat bubble."""
+    """Execute the agent stage machine; returns a summary for the chat bubble."""
     workspace = Path(workspace)
     workspace.mkdir(parents=True, exist_ok=True)
-    # Ship canonical conventions into the app workspace so agents always see them.
-    arch_src = Path(__file__).resolve().parent.parent / "architecture.md"
-    arch_dst = workspace / "architecture.md"
-    if arch_src.is_file() and (not arch_dst.is_file() or arch_dst.read_bytes() != arch_src.read_bytes()):
-        arch_dst.write_bytes(arch_src.read_bytes())
+    ensure_architecture(workspace)
+
     api = client or default_client()
     model_name = model or default_model()
+    rid = run_id or new_run_id()
+    store = CheckpointStore(workspace, rid)
 
-    _emit(on_event, {
-        "type": "session",
-        "roster": AGENT_ROSTER,
-        "model": model_name,
-        "workspace": str(workspace),
-    })
-
-    results: dict[str, RunResult] = {}
+    completed: list[str] = []
+    pending: list[str] = []
+    results: dict[str, AgentResult] = {}
     final_bits: list[str] = []
 
-    # ---- 1. Orchestrator ----
-    orch_task = (
-        "The user sent this request for our multi-agent coding system:\n\n"
-        f"{user_message}\n\n"
-        "Your job in this live demo:\n"
-        "1. Use find or read_file if helpful to see what already exists in the workspace.\n"
-        "2. Read `architecture.md` if present (repository conventions: Celery+Redis tasks, "
-        "module layout, no ORM) and respect it as a hard constraint.\n"
-        "3. Write a short routing plan to `live/plan.md` with sections:\n"
-        "   ## Goal\n   ## Agents (bullet list of which agents should run and why)\n"
-        "   ## Next step\n"
-        "4. End with a one-paragraph summary for the user.\n"
-        "Do not write application code yourself."
-    )
-    tools = tools_for_agent("orchestrator")
-    assert_has_graphify(tools)
-    results["orchestrator"] = run_agent(
-        client=api, model=model_name,
-        system=system_prompt_for("orchestrator", "orchestrator-agent.md"),
-        tools=tools, user_message=orch_task,
-        max_turns=max_turns, max_tokens=max_tokens,
-        on_event=on_event, agent="orchestrator",
-    )
-    if results["orchestrator"].final_text:
-        final_bits.append(results["orchestrator"].final_text)
+    if resume:
+        stage = store.load_stage()
+        if stage is None:
+            raise ValueError(f"No stage checkpoint for run_id={rid}")
+        user_message = stage.get("user_message") or user_message
+        completed = list(stage.get("completed_agents") or [])
+        pending = list(stage.get("pending_agents") or [])
+        # Re-queue the agent that paused on billing.
+        paused = stage.get("current_agent")
+        if paused and paused not in pending and paused not in completed:
+            pending = [paused] + pending
+        _emit(on_event, {
+            "type": "session",
+            "roster": AGENT_ROSTER,
+            "model": model_name,
+            "workspace": str(workspace),
+            "run_id": rid,
+            "resumed": True,
+        })
+    else:
+        _emit(on_event, {
+            "type": "session",
+            "roster": AGENT_ROSTER,
+            "model": model_name,
+            "workspace": str(workspace),
+            "run_id": rid,
+            "resumed": False,
+        })
+        store.save_stage({
+            "status": "running",
+            "user_message": user_message,
+            "completed_agents": [],
+            "pending_agents": ["orchestrator"],
+            "current_agent": "orchestrator",
+            "handoff_paths": [],
+        })
+        pending = ["orchestrator"]
 
-    run_architect = _wants_code(user_message)
-    run_coder = _wants_code(user_message)
+    def save_stage(*, status: str, current: str | None = None) -> None:
+        store.save_stage({
+            "status": status,
+            "user_message": user_message,
+            "completed_agents": list(completed),
+            "pending_agents": list(pending),
+            "current_agent": current,
+            "handoff_paths": [
+                "live/plan.md",
+                "live/prd.md",
+                "reconciled/spec.md",
+            ],
+            "agents": {k: v.to_dict() for k, v in results.items()},
+        })
 
-    # Peek at plan.md for agent names if present
-    plan_path = workspace / "live" / "plan.md"
-    if plan_path.is_file():
-        plan = plan_path.read_text(encoding="utf-8").lower()
-        if "architect" in plan or "product" in plan:
-            run_architect = True
-        if "coder" in plan or "implement" in plan or "code" in plan:
-            run_coder = True
-
-    # ---- 2. Product Architect (mini PRD) ----
-    if run_architect:
-        arch_task = (
-            "The user request:\n\n"
-            f"{user_message}\n\n"
-            "Write a compact MVP PRD to `live/prd.md` with:\n"
-            "- Summary (3 sentences)\n"
-            "- REQ-1 … REQ-N with acceptance criteria\n"
-            "- Non-goals\n"
-            "- Architecture notes that follow repository `architecture.md` "
-            "(Celery+Redis for async tasks, no ORM, module table)\n"
-            "Keep it small enough that the Coder agent can implement in a few files. "
-            "Use write_file. Do not write production application source code."
+    def run_one(agent_id: str) -> AgentResult:
+        turn = store.load_turn(agent_id) or {}
+        ctx = RunContext(
+            run_id=rid,
+            workspace=workspace,
+            agent_id=agent_id,
+            user_message=user_message,
+            model=model_name,
+            max_turns=max_turns,
+            max_tokens=max_tokens,
+            # Only resume an agent that actually paused; never replay completed agents.
+            resume=turn.get("status") == "paused_billing",
         )
-        tools = tools_for_agent("product-architect-designer")
-        assert_has_graphify(tools)
-        results["product-architect-designer"] = run_agent(
-            client=api, model=model_name,
-            system=system_prompt_for(
-                "product-architect-designer", "product-architect-designer-agent.md"
-            ),
-            tools=tools, user_message=arch_task,
-            max_turns=max_turns, max_tokens=max_tokens,
-            on_event=on_event, agent="product-architect-designer",
-        )
-        if results["product-architect-designer"].final_text:
-            final_bits.append(results["product-architect-designer"].final_text)
+        save_stage(status="running", current=agent_id)
+        return run_named_agent(agent_id, ctx, client=api, on_event=on_event)
 
-    # ---- 3. Coder ----
-    if run_coder:
-        prd = "live/prd.md" if (workspace / "live" / "prd.md").is_file() else None
-        if prd is None:
-            # Synthesize a tiny PRD so the coder still has a contract
-            (workspace / "live").mkdir(parents=True, exist_ok=True)
-            (workspace / "live" / "prd.md").write_text(
-                "# Auto PRD\n\n## REQ-1\n"
-                f"Implement the user's request as a small, testable Python module.\n\n"
-                f"User request:\n> {user_message}\n",
-                encoding="utf-8",
-            )
-            prd = "live/prd.md"
-        coder_task = (
-            "Implement the specification completely, including tests.\n"
-            f"Read `{prd}` and repository `architecture.md` first (follow its module layout, "
-            "no ORM, Celery+Redis for tasks). Prefer find for discovery. Write code under the "
-            "workspace root (not inside prompts/). Tag implementations with requirement IDs.\n\n"
-            f"Original user request for context:\n{user_message}"
-        )
-        tools = tools_for_agent("coder")
-        assert_has_graphify(tools)
-        results["coder"] = run_agent(
-            client=api, model=model_name,
-            system=system_prompt_for("coder", "coder-agent.md"),
-            tools=tools, user_message=coder_task,
-            max_turns=max_turns, max_tokens=max_tokens,
-            on_event=on_event, agent="coder",
-        )
-        if results["coder"].final_text:
-            final_bits.append(results["coder"].final_text)
+    def handle_result(agent_id: str, result: AgentResult) -> dict[str, Any] | None:
+        """Return early pipeline summary if paused/failed; else None to continue."""
+        results[agent_id] = result
+        if result.final_text:
+            final_bits.append(result.final_text)
+        if result.status == "paused_billing":
+            if agent_id not in pending:
+                pending.insert(0, agent_id)
+            save_stage(status="paused_billing", current=agent_id)
+            _emit(on_event, {
+                "type": "pipeline_paused",
+                "run_id": rid,
+                "agent": agent_id,
+                "reason": "billing",
+                "summary": (
+                    f"Paused on {agent_id}: provider billing/credits. "
+                    f"Resume run_id={rid} after topping up."
+                ),
+            })
+            return _summary(rid, final_bits, results, status="paused_billing")
+        if result.status != "completed":
+            save_stage(status="failed", current=agent_id)
+            _emit(on_event, {
+                "type": "pipeline_done",
+                "run_id": rid,
+                "agents": sorted(results),
+                "summary": result.final_text or result.stop_reason,
+                "status": "failed",
+            })
+            return _summary(rid, final_bits, results, status="failed")
+        completed.append(agent_id)
+        save_stage(status="running", current=None)
+        return None
 
-    # Mark other roster agents as idle (so the UI can show them greyed)
-    triggered = set(results)
+    # ---- orchestrator first when not yet completed ----
+    if "orchestrator" not in completed:
+        if "orchestrator" in pending:
+            pending = [p for p in pending if p != "orchestrator"]
+        early = handle_result("orchestrator", run_one("orchestrator"))
+        if early is not None:
+            return early
+        if not pending:
+            pending = _parse_plan_agents(workspace) or _default_pending(user_message)
+        pending = [p for p in pending if p not in completed]
+        save_stage(status="running", current=None)
+
+    if not pending and "orchestrator" in completed:
+        pending = _parse_plan_agents(workspace) or _default_pending(user_message)
+        pending = [p for p in pending if p not in completed]
+
+    while pending:
+        agent_id = pending.pop(0)
+        if agent_id in completed:
+            continue
+        if agent_id not in RUNNERS:
+            _emit(on_event, {
+                "type": "agent_idle",
+                "agent": agent_id,
+                "reason": f"No runner for '{agent_id}'",
+            })
+            continue
+        early = handle_result(agent_id, run_one(agent_id))
+        if early is not None:
+            return early
+
+    triggered = set(results) | set(completed)
     for entry in AGENT_ROSTER:
         if entry["id"] not in triggered:
             _emit(on_event, {
@@ -195,13 +269,37 @@ def run_live_pipeline(
     summary = "\n\n---\n\n".join(b for b in final_bits if b.strip()) or (
         "Agents finished without a final text reply. Check the live timeline."
     )
+    save_stage(status="completed", current=None)
     _emit(on_event, {
         "type": "pipeline_done",
-        "agents": sorted(results),
+        "run_id": rid,
+        "agents": sorted(triggered),
         "summary": summary[:4000],
+        "status": "completed",
     })
+    return _summary(rid, final_bits, results, status="completed")
+
+
+def _summary(
+    run_id: str,
+    final_bits: list[str],
+    results: dict[str, AgentResult],
+    *,
+    status: str,
+) -> dict[str, Any]:
+    summary = "\n\n---\n\n".join(b for b in final_bits if b.strip()) or status
     return {
+        "run_id": run_id,
+        "status": status,
         "summary": summary,
-        "agents": {k: {"stop_reason": v.stop_reason, "turns": v.turns,
-                       "tools": len(v.tool_calls)} for k, v in results.items()},
+        "agents": {
+            k: {
+                "status": v.status,
+                "stop_reason": v.stop_reason,
+                "turns": v.turns,
+                "tools": len(v.tool_calls),
+                "error_class": v.error_class,
+            }
+            for k, v in results.items()
+        },
     }
